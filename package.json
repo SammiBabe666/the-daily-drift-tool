@@ -1,0 +1,17 @@
+{
+  "name": "the-daily-drift",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Daily Drift by Nola Drift: one omen and one experiment every day. Website, installable offline app and a single offline file.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "validate": "node scripts/validate.mjs",
+    "audit": "node scripts/audit.mjs",
+    "test-dates": "node scripts/test-dates.mjs",
+    "check": "node scripts/check-site.mjs",
+    "preview": "node src/build.mjs && cd dist && python3 -m http.server 8080",
+    "test": "node scripts/validate.mjs && node scripts/test-dates.mjs && node src/build.mjs && node scripts/check-site.mjs"
+  }
+}
