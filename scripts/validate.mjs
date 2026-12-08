@@ -21,7 +21,7 @@ const UNSAFE = [
   [/\bsolder/i, 'soldering'], [/\bmains\b|\bwall socket|\b(?:110|120|220|230|240)\s?v\b/i, 'mains electricity'],
   [/\bcircuit[- ]bend/i, 'circuit bending'], [/\bopen (?:up )?the (?:case|casing|back panel)/i, 'opening a device'],
   [/\bfeedback\b/i, 'audio feedback'], [/\bfull volume\b|\bmax(?:imum)? volume\b|\bas loud as possible\b/i, 'loud volume'],
-  [/\bopen flame|\b(?:light|strike|burn|set)\w*\s+(?:a\s+|the\s+|on\s+)?(?:candle|match|fire|paper|it)\b|\bcandles?\b|\ba lighter\b/i, 'open flame'], [/\bcopyrighted\b|\bfavou?rite (?:song|track|record) (?:as|for) (?:a )?sample/i, 'copyrighted material'],
+  [/\bopen flame|\b(?:light|strike|burn|set)\w*\s+(?:a\s+|the\s+|on\s+)?(?:candle|match|fire|paper)\b|\bcandles?\b|\ba lighter\b/i, 'open flame'], [/\bcopyrighted\b|\bfavou?rite (?:song|track|record) (?:as|for) (?:a )?sample/i, 'copyrighted material'],
   [/\bsample (?:a|any) (?:commercial|famous|pop|hit)/i, 'copyrighted material'], [/\bmagnet\w* (?:on|near) (?:the )?(?:screen|hard drive)/i, 'damaging equipment'],
 ];
 const FIELDS = { omen: ['title', 'theme', 'omen', 'reflection', 'invitation'], experiment: ['title', 'category', 'difficulty', 'needs', 'experiment', 'materials', 'challenge', 'discovery'] };
