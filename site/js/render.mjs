@@ -6,7 +6,7 @@
 // ctx = {
 //   data:  { omens, experiments }      the collections (entries in rotation order)
 //   today: { y, m, d }                 today on the site clock
-//   href:  (route) => string           a link to a route (web paths or #/hash)
+//   href:  (route) => string           a link to a route
 //   state: { fav, done, notes }        this visitor's own marks (empty at build)
 // }
 // Routes: {name:'today'} {name:'day',date} {name:'omen',id} {name:'experiment',id}
@@ -258,17 +258,13 @@ ${block('your notes', notes, 'Notes you write beside an omen or experiment will 
 <p class="saved-tools"><button class="btn btn-ghost" type="button" data-export>Save a copy of my notes</button> <button class="text-link" type="button" data-import>bring notes back in</button><input type="file" accept="application/json" data-import-file hidden></p>`;
 }
 
-export function aboutView(ctx, { offlineFile = '', webUrl = '' } = {}) {
+export function aboutView(ctx) {
   const total = ctx.data.omens.entries.length + ctx.data.experiments.entries.length;
   return `<div class="prose">
 <p class="lede">Two collections. One daily ritual. A thousand different ways to drift.</p>
 <p>Every day the Drift opens to one omen and one experiment. The omen is a passage to sit with: a reflection, and an invitation. The experiment is something to try with your hands, your ears, a pencil, or nothing at all. Some days they rhyme; some days they argue.</p>
-<p>All ${total.toLocaleString('en-US')} pages were written in advance and are kept in order. A new pair surfaces at midnight, ${esc(SITE_TZ_LABEL)}, the same for everyone, wherever they are. Each collection turns through every one of its pages before any page returns, and the two turn independently. Past days stay open in the archive; days that have not arrived stay sealed.</p>
-<h2>Keep it on your computer</h2>
-<p><strong>As an app.</strong> In Chrome or Edge on Windows or Mac, open the Drift and choose <em>Install</em> (the small screen-with-arrow icon in the address bar, or the ⋮ menu → <em>Cast, save and share → Install page as app</em>). In Safari on a Mac, choose <em>File → Add to Dock</em>. Once installed, it opens in its own window and works offline.</p>
-${offlineFile ? `<p><strong>As a single file.</strong> <a href="${esc(offlineFile)}" download>Download The Daily Drift (one HTML file)</a> and keep it anywhere: your desktop, a USB stick, a folder of rituals. Double-click it to open it in your browser. It needs no internet connection at all and still knows which day it is.</p>` : ''}
-${webUrl ? `<p>The online version lives at <a href="${esc(webUrl)}">${esc(webUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>.</p>` : ''}
-<p>Your kept pages, tried experiments and notes stay in your own browser. Use <a href="${esc(ctx.href({ name: 'saved' }))}">Kept</a> to save a copy of your notes to a file and bring them into another browser or the offline file.</p>
+<p>All ${total.toLocaleString('en-US')} pages were written in advance and are kept in order. A new pair surfaces at midnight, ${esc(SITE_TZ_LABEL)}, the same for everyone, wherever they are. Each collection turns through every one of its pages before any page returns, and the two turn independently. Past days stay open in the <a href="${esc(ctx.href({ name: 'archive' }))}">archive</a>; days that have not arrived stay sealed.</p>
+<p>Your kept pages, tried experiments and notes stay in your own browser: there are no accounts and nothing is sent anywhere. Use <a href="${esc(ctx.href({ name: 'saved' }))}">Kept</a> to save a copy of your notes to a file and bring them into another browser.</p>
 <p class="mono">nola drift · the low way · haunted comfort</p>
 </div>`;
 }
@@ -323,7 +319,7 @@ export function view(r, ctx, extra = {}) {
   if (r.name === 'experiment') return entryView('experiments', r.id, ctx);
   if (r.name === 'archive') return archiveView(ctx);
   if (r.name === 'saved') return savedView(ctx);
-  if (r.name === 'about') return aboutView(ctx, extra);
+  if (r.name === 'about') return aboutView(ctx);
   if (r.name === 'missing') return sealed('Not found', 'This address does not lead anywhere in the Drift. Today’s pages are waiting.', ctx);
   return dayView(ctx.today, ctx);
 }

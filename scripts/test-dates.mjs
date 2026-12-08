@@ -143,7 +143,7 @@ t('build and browser draw the same page for the same route (no flash, no mismatc
   assert.ok(entryView('omens', data.omens.entries[data.omens.entries.length - 1].id, ctx()).includes('Not yet'));
   assert.ok(archiveView(ctx()).includes(data.omens.entries[0].title.replace(/'/g, '&#39;')));
   assert.ok(savedView({ ...ctx(), state: { fav: { [`omen:${data.omens.entries[0].id}`]: '2026-12-05' }, done: {}, notes: {} } }).includes(data.omens.entries[0].title.replace(/'/g, '&#39;')));
-  assert.ok(aboutView(ctx(), { offlineFile: 'x.html' }).includes('x.html'));
+  assert.ok(aboutView(ctx()).includes('midnight'));
 });
 
 t('links round-trip: every route path parses back to the same route', () => {

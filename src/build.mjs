@@ -1,9 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // Builds the Daily Drift into dist/:
 //   · a static website (every page already holds its content, so it reads
-//     with JavaScript off), with an offline service worker and app manifest;
-//   · dist/download/the-daily-drift.html, the whole Drift in one file that
-//     opens by double-click on Windows or Mac with no internet connection.
+//     with JavaScript off).
 //
 //   node src/build.mjs                       build for today (Eastern time)
 //   DAILY_DATE=2027-03-14 node src/build.mjs build as if it were that day
@@ -61,7 +59,7 @@ function describe(r) {
     day: `The omen and the experiment from ${r.date} in Nola Drift’s Daily Drift.`,
     archive: 'Every omen and experiment that has surfaced in the Daily Drift so far: a calendar, search and random rediscovery.',
     saved: 'The omens and experiments you kept, tried and wrote beside, saved only in your own browser.',
-    about: 'How the Daily Drift works, and how to keep it on Windows or Mac and use it offline.',
+    about: 'How the Daily Drift works: when the day turns, where your kept pages live, and how to find past entries.',
   }[r.name] || 'The Daily Drift by Nola Drift.';
 }
 
@@ -85,7 +83,6 @@ ${canonical ? `<link rel="canonical" href="${esc(url)}">` : ''}${noindex ? '<met
 <meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(SITE_URL)}/og.jpg"><meta property="og:image:alt" content="Nola Drift, The Daily Drift">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#09080c">
-<link rel="manifest" href="${BASE}/manifest.webmanifest">
 <link rel="icon" href="${BASE}/favicon.png"><link rel="apple-touch-icon" href="${BASE}/apple-touch-icon.png">
 <link rel="preload" href="${BASE}/fonts/grenze-gotisch.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="${BASE}/css/drift.css?v=${v}">
@@ -95,55 +92,10 @@ ${canonical ? `<link rel="canonical" href="${esc(url)}">` : ''}${noindex ? '<met
 ${MOTH}
 ${header(href, route.name === 'day' ? 'today' : route.name)}
 <main id="drift" tabindex="-1" data-base="${esc(BASE)}" data-day="${toISO(today)}" data-site-url="${esc(PUBLIC_URL)}" data-route="${esc(routeAttr)}">
-${route.name === 'missing' ? page(route, ctx) : page(route, ctx, { offlineFile: BASE + '/download/the-daily-drift.html', webUrl: PUBLIC_URL })}
+${route.name === 'missing' ? page(route, ctx) : page(route, ctx)}
 </main>
 <noscript><p class="note">You are reading the pages prepared for ${esc(toISO(today))} (${esc(SITE_TZ_LABEL)}). Turn on JavaScript to keep pages, write notes, search, and use the calendar.</p></noscript>
 ${footer}
-</body>
-</html>
-`;
-}
-
-// ── The single offline file: everything inlined, routes in #/hash ──
-function bundle() {
-  const files = ['core.mjs', 'taxonomy.mjs', 'render.mjs', 'app.mjs'];
-  const code = files.map((f) => {
-    let s = readFileSync(join(ROOT, 'site/js', f), 'utf8');
-    s = s.replace(/^import[\s\S]*?from\s+['"][^'"]+['"];[ \t]*$/gm, '');
-    s = s.replace(/^export (?=(async )?(const|function|let|class))/gm, '');
-    if (/^\s*(import|export)\b/m.test(s)) throw new Error(`bundle: ${f} still has import/export`);
-    return `// ── ${f} ──\n${s}`;
-  }).join('\n');
-  return `(function(){\n'use strict';\n${code}\n})();`;
-}
-
-function offlineFile() {
-  const fontData = (f) => `data:font/woff;base64,${readFileSync(join(ROOT, 'site/fonts', f)).toString('base64')}`;
-  const css = readFileSync(join(ROOT, 'site/css/drift.css'), 'utf8').replace(/url\("\.\.\/fonts\/([^"]+)"\)/g, (_, f) => `url("${fontData(f)}")`);
-  const fileHref = (r) => '#' + routePath(r);
-  const fctx = { ...ctx, href: fileHref };
-  const payload = JSON.stringify({ siteUrl: PUBLIC_URL, built: toISO(today), omens: data.omens, experiments: data.experiments }).replace(/</g, '\\u003c');
-  const icon = `data:image/png;base64,${readFileSync(join(ROOT, 'site/favicon.png')).toString('base64')}`;
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Daily Drift · Nola Drift</title>
-<meta name="description" content="The Daily Drift by Nola Drift: one omen and one experiment every day. This copy works offline.">
-<link rel="icon" href="${icon}">
-<style>${css}</style>
-</head>
-<body class="offline-file">
-${MOTH}
-${header(fileHref, 'today')}
-<main id="drift" tabindex="-1" data-day="${toISO(today)}">
-${page({ name: 'today' }, fctx)}
-</main>
-<noscript><p class="note">This offline Drift needs JavaScript to turn its pages. You are seeing the pages for ${esc(toISO(today))}.</p></noscript>
-${footer}
-<script>window.DRIFT_DATA = ${payload};</script>
-<script>${bundle()}</script>
 </body>
 </html>
 `;
@@ -154,7 +106,7 @@ export function build() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   for (const d of ['css', 'fonts', 'js']) cpSync(join(ROOT, 'site', d), join(OUT, d), { recursive: true });
-  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'og.jpg']) if (existsSync(join(ROOT, 'site', f))) cpSync(join(ROOT, 'site', f), join(OUT, f));
+  for (const f of ['favicon.png', 'apple-touch-icon.png', 'og.jpg']) if (existsSync(join(ROOT, 'site', f))) cpSync(join(ROOT, 'site', f), join(OUT, f));
 
   write('data/drift.json', JSON.stringify({ siteUrl: PUBLIC_URL, built: toISO(today), omens: data.omens, experiments: data.experiments }));
 
@@ -169,26 +121,13 @@ export function build() {
   add({ name: 'about' });
   write('404.html', html({ name: 'missing' }, { routeAttr: 'path', noindex: true, canonical: false }));
 
-  const off = offlineFile();
-  write('download/the-daily-drift.html', off);
-
-  // App manifest + service worker (offline for the website and the installed app).
-  write('manifest.webmanifest', JSON.stringify({
-    name: 'The Daily Drift', short_name: 'Daily Drift', description: 'One omen and one experiment every day, from Nola Drift.',
-    start_url: BASE + '/', scope: BASE + '/', display: 'standalone', background_color: '#09080c', theme_color: '#09080c',
-    icons: [{ src: BASE + '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }, { src: BASE + '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
-  }, null, 2));
-  const version = createHash('sha1').update(readFileSync(join(OUT, 'data/drift.json'))).update(cssHash()).update(readFileSync(join(ROOT, 'site/js/app.mjs'))).update(readFileSync(join(ROOT, 'site/js/render.mjs'))).digest('hex').slice(0, 10);
-  const shell = ['/', '/archive/', '/kept/', '/about/', '/404.html', '/data/drift.json', '/css/drift.css', '/js/core.mjs', '/js/taxonomy.mjs', '/js/render.mjs', '/js/app.mjs', '/manifest.webmanifest', '/favicon.png', ...readdirSync(join(ROOT, 'site/fonts')).filter((f) => f.endsWith('.woff')).map((f) => '/fonts/' + f)];
-  write('sw.js', readFileSync(join(ROOT, 'site/sw.template.js'), 'utf8').replace('__VERSION__', version).replace('__BASE__', BASE).replace('__SHELL__', JSON.stringify(shell)));
-
   write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter((r) => r.name !== 'saved').map((r) => `<url><loc>${esc(SITE_URL + routePath(r))}</loc>${r.name === 'today' ? `<lastmod>${toISO(today)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
   write('.nojekyll', '');
-  return { pages: pages.length, today: toISO(today), offlineBytes: Buffer.byteLength(off) };
+  return { pages: pages.length, today: toISO(today) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const r = build();
-  console.log(`built ${r.pages} pages for ${r.today} → dist/  (offline file ${(r.offlineBytes / 1024).toFixed(0)} KB)`);
+  console.log(`built ${r.pages} pages for ${r.today} → dist/`);
 }

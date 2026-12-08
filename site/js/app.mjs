@@ -1,13 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // THE DAILY DRIFT — browser side.
 //
-// Runs in three places with the same code:
-//   · the website: every page already holds its content (built ahead of time),
-//     so this script only adds marks, notes, sharing, the calendar, search,
-//     the countdown, and catches up if the page was built on an earlier day;
-//   · the installed app: the same, served from the offline cache;
-//   · the single offline file: all entries are inside it (window.DRIFT_DATA)
-//     and pages are drawn here, with #/routes.
+// Every page already holds its content (built ahead of time), so this script
+// only adds marks, notes, sharing, the calendar, search and the countdown,
+// and catches up if the page was built on an earlier day.
 // If any of it fails, the page that was built stays readable.
 // ─────────────────────────────────────────────────────────────
 import { parseISO, toISO, sameDay, siteToday, msUntilZonedMidnight, dayNumber, addDays, formatMonth, firstStart, entryFor, statusOf, isRevealed, appearances, formatShort } from './core.mjs';
@@ -15,7 +11,6 @@ import { esc, page, pageTitle, parseRoute, routePath, indexEntries } from './ren
 import { THEMES } from './taxonomy.mjs';
 
 const main = document.getElementById('drift');
-const FILE = !!window.DRIFT_DATA;
 const base = (main && main.dataset.base) || '';
 
 // ── Saved marks: only in this browser ──
@@ -31,15 +26,11 @@ function saveState() {
 }
 
 // ── Links ──
-const href = (r) => (FILE ? '#' + routePath(r) : base + routePath(r));
-const publicUrl = (r) => {
-  const site = (data && data.siteUrl) || (main && main.dataset.siteUrl) || '';
-  if (!FILE) return new URL(href(r), location.href).href;
-  return site ? site.replace(/\/$/, '') + routePath(r) : '';
-};
+const href = (r) => base + routePath(r);
+const publicUrl = (r) => new URL(href(r), location.href).href;
 
 // ── Data (loaded only when needed on the website) ──
-let data = FILE ? window.DRIFT_DATA : null;
+let data = null;
 let dataPromise = null;
 function loadData() {
   if (data) return Promise.resolve(data);
@@ -58,8 +49,7 @@ const ctxFor = (today = siteToday()) => ({ data, today, href, state, index: data
 
 // ── Which page are we on? ──
 function currentRoute() {
-  if (FILE || (location.hash && location.hash.startsWith('#/'))) return parseRoute(location.hash);
-  // The "not found" page doubles as the offline shell: it reads the route from the address.
+  // The "not found" page reads the route from the address (for entries revealed after the last build).
   if (main.dataset.route === 'path') return parseRoute(location.pathname.slice(base.length));
   try { return JSON.parse(main.dataset.route); } catch { return { name: 'today' }; }
 }
@@ -67,7 +57,7 @@ function currentRoute() {
 // ── Drawing ──
 function draw(route, today = siteToday()) {
   const ctx = ctxFor(today);
-  main.innerHTML = page(route, ctx, { offlineFile: FILE ? '' : base + '/download/the-daily-drift.html', webUrl: data.siteUrl });
+  main.innerHTML = page(route, ctx);
   main.dataset.day = toISO(today);
   document.title = pageTitle(route, ctx);
   document.querySelectorAll('[data-nav]').forEach((a) => {
@@ -189,13 +179,11 @@ function flash(el, msg) {
 
 async function share({ title, text, url }, btn) {
   try { if (navigator.share && url) { await navigator.share({ title, text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  if (!url) return flash(btn, 'Sharing needs the online address; this copy is offline.');
   try { await navigator.clipboard.writeText(url); flash(btn, 'Link copied.'); }
   catch { const p = document.createElement('p'); p.className = 'note'; p.innerHTML = `Copy this link: <input class="share-field" readonly value="${esc(url)}" aria-label="Share link">`; btn.closest('.marks')?.after(p); p.querySelector('input').select(); }
 }
 
 function go(route) {
-  if (FILE) { location.hash = routePath(route); return; }
   location.href = href(route);
 }
 
@@ -299,10 +287,10 @@ async function boot() {
   const today = siteToday();
   const route = currentRoute();
   const built = parseISO(main.dataset.day);
-  // The page needs drawing here when: this is the offline file, the route came
-  // from a #hash, the page was built for an earlier day, or it shows Kept.
+  // The page needs drawing here when it was built for an earlier day, it shows
+  // Kept, or it is the "not found" page standing in for a newly revealed entry.
   const stale = built && !sameDay(built, today) && (route.name === 'today' || route.name === 'archive' || route.name === 'omen' || route.name === 'experiment');
-  const needs = FILE || (location.hash && location.hash.startsWith('#/')) || stale || route.name === 'saved' || main.dataset.route === 'path';
+  const needs = stale || route.name === 'saved' || main.dataset.route === 'path';
   if (!needs) { enhance(route); return; }
   try {
     await loadData();
@@ -316,8 +304,6 @@ async function boot() {
 }
 boot();
 
-if (FILE) window.addEventListener('hashchange', () => { draw(currentRoute()); window.scrollTo(0, 0); main.focus({ preventScroll: true }); });
-
 // Turn the page at midnight (site time) if it is showing today.
 if (main) {
   let shown = siteToday();
@@ -328,16 +314,10 @@ if (main) {
       shown = now;
       const r = currentRoute();
       if (r.name === 'today' || r.name === 'archive') {
-        if (FILE) draw(r, now);
-        else location.reload();
+        location.reload();
       }
     }
   }, 30000);
-}
-
-// Offline for the website: a small service worker keeps every page and the collection.
-if (!FILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register(base + '/sw.js', { scope: base + '/' }).catch(() => {}));
 }
 
 // Keep the marks in step if another tab changes them.

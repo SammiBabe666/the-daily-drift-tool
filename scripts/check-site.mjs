@@ -1,8 +1,8 @@
 // Checks the built site in dist/.   node scripts/check-site.mjs
 // Every page: language, title, description, one h1, no visible entry numbers,
 // every internal link and asset resolves. Today's pages carry the right content
-// with no script. The offline file holds both complete collections and needs
-// nothing from the network.
+// with no script. The collection data is complete, and nothing
+// offline (app manifest, service worker, download) is published.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadCollections } from '../src/content.mjs';
@@ -16,7 +16,7 @@ const err = (m) => { errors++; console.error('  ✗ ' + m); };
 
 const files = [];
 (function walk(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else files.push(p); } })(OUT);
-const pages = files.filter((f) => f.endsWith('.html') && !f.includes('/download/'));
+const pages = files.filter((f) => f.endsWith('.html'));
 const rel = (f) => f.slice(OUT.length - 1);
 
 const resolves = (url) => {
@@ -68,20 +68,11 @@ else {
     });
 }
 
-// The collection data and the offline file.
+// The collection data; and no offline features.
 const json = JSON.parse(readFileSync(join(OUT, 'data/drift.json'), 'utf8'));
 for (const key of ['omens', 'experiments']) if (json[key].entries.length !== data[key].entries.length) err(`data/drift.json: ${key} incomplete`);
-const off = readFileSync(join(OUT, 'download/the-daily-drift.html'), 'utf8');
-const payload = /window\.DRIFT_DATA = (\{.*?\});<\/script>/s.exec(off)?.[1];
-if (!payload) err('offline file: no collection inside');
-else {
-  const d = JSON.parse(payload);
-  for (const key of ['omens', 'experiments']) if (d[key].entries.length !== data[key].entries.length) err(`offline file: ${key} has ${d[key].entries.length} entries`);
-}
-if (/<script[^>]+src=|<link[^>]+rel="stylesheet"|url\("(?!data:)/.test(off)) err('offline file: loads something from outside itself');
-if (/^\s*(import|export)\s/m.test(off)) err('offline file: still contains module syntax');
-const sw = readFileSync(join(OUT, 'sw.js'), 'utf8');
-for (const p of JSON.parse(/const SHELL = (\[.*?\])/.exec(sw)?.[1] || '[]')) if (!resolves(p)) err(`sw.js: shell file missing ${p}`);
+for (const f of ['sw.js', 'manifest.webmanifest', 'download']) if (existsSync(join(OUT, f))) err(`${f}: the site is web-only, this should not be published`);
+for (const f of pages) if (/serviceWorker|rel="manifest"/.test(readFileSync(f, 'utf8'))) err(`${rel(f)}: still refers to offline features`);
 
 console.log(`${pages.length} pages, ${files.length} files checked`);
 console.log(errors ? `✗ ${errors} problem(s)` : '✓ the built site is sound');

@@ -24,7 +24,7 @@ await t('desktop: today shows both pages, the thread, and no script errors', asy
   assert.equal(await page.locator('.thread').count(), 1);
   assert.match(await page.locator('[data-countdown]').first().textContent(), /\d+(h|m)/);
   await page.waitForTimeout(1300); await page.screenshot({ path: `${SHOTS}/desktop-today.png`, fullPage: true });
-  assert.deepEqual(errs.filter((e) => !/favicon|service worker|serviceWorker/i.test(e)), []);
+  assert.deepEqual(errs.filter((e) => !/favicon/i.test(e)), []);
   await page.close();
 });
 
@@ -138,48 +138,6 @@ await t('a page built yesterday catches up to today in the browser', async () =>
   await page.waitForFunction((d) => document.querySelector('#drift.is-live') && document.getElementById('drift').dataset.day !== d, builtDay);
   const nowTitle = (await page.locator('.omen-title').textContent()).trim();
   assert.notEqual(nowTitle, builtTitle.trim());
-  await ctx.close();
-});
-
-await t('the single offline file opens from disk with no network and turns its pages', async () => {
-  const ctx = await browser.newContext({ offline: true, viewport: { width: 1280, height: 900 } });
-  const page = await ctx.newPage();
-  const errs = errorsOf(page);
-  const file = pathToFileURL(new URL('../dist/download/the-daily-drift.html', import.meta.url).pathname).href;
-  await page.goto(file);
-  await page.waitForSelector('#drift.is-live');
-  assert.equal(await page.locator('.omen').count(), 1);
-  await page.locator('nav a[data-nav=archive]').click();
-  await page.waitForSelector('.cal-day');
-  await page.locator('.aomen').first().click();
-  await page.waitForSelector('.view-omen .omen');
-  await page.locator('.omen [data-fav]').click();
-  await page.locator('nav a[data-nav=saved]').click();
-  await page.waitForSelector('.view-saved li');
-  await page.locator('nav a[data-nav=about]').click();
-  await page.waitForSelector('.view-about');
-  await page.goto(file + '#/day/2026-12-05/');
-  await page.waitForSelector('.view-day .omen');
-  await page.goto(file + '#/omen/not-a-real-one/');
-  await page.waitForSelector('.sealed');
-  await page.goto(file);
-  await page.waitForTimeout(1300); await page.screenshot({ path: `${SHOTS}/offline-file.png`, fullPage: true });
-  assert.deepEqual(errs, []);
-  await ctx.close();
-});
-
-await t('the website works offline once visited (service worker)', async () => {
-  if (!URL0.startsWith('https:')) { console.log('    (skipped: the service worker only registers over https)'); return; }
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  await page.goto(URL0 + '/');
-  await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 20000 }).catch(() => page.reload());
-  await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
-  await ctx.setOffline(true);
-  await page.goto(URL0 + '/archive/');
-  await page.waitForSelector('.cal-day');
-  await page.goto(URL0 + '/about/');
-  await page.waitForSelector('#drift.is-live');
   await ctx.close();
 });
 
