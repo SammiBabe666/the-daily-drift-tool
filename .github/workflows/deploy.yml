@@ -1,0 +1,60 @@
+name: Build and publish the Daily Drift
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Shortly after midnight Eastern time (04:07 UTC in summer, 05:07 UTC in winter),
+    # so the pre-built pages match the new day. The browser also catches up on its own.
+    - cron: '7 4,5 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate both collections
+        run: node scripts/validate.mjs
+      - name: Date and rotation tests (several time zones)
+        run: |
+          node scripts/test-dates.mjs
+          TZ=Pacific/Kiritimati node scripts/test-dates.mjs
+          TZ=Pacific/Pago_Pago node scripts/test-dates.mjs
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          PUBLIC_URL: ${{ steps.pages.outputs.base_url }}
+        run: node src/build.mjs
+      - name: Check the built site
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: node scripts/check-site.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

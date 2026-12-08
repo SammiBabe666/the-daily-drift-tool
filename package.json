@@ -2,7 +2,7 @@
   "name": "the-daily-drift",
   "version": "1.0.0",
   "private": true,
-  "description": "The Daily Drift by Nola Drift: one omen and one experiment every day. Website, installable offline app and a single offline file.",
+  "description": "The Daily Drift by Nola Drift: one omen and one experiment every day.",
   "type": "module",
   "engines": { "node": ">=18" },
   "scripts": {
