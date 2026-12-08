@@ -26,7 +26,7 @@ const UNSAFE = [
 ];
 const FIELDS = { omen: ['title', 'theme', 'omen', 'reflection', 'invitation'], experiment: ['title', 'category', 'difficulty', 'needs', 'experiment', 'materials', 'challenge', 'discovery'] };
 const LONG = { omen: ['omen', 'reflection'], experiment: ['experiment', 'challenge', 'discovery'] };
-const MIN = { omen: 60, reflection: 150, invitation: 40, experiment: 60, materials: 10, challenge: 25, discovery: 45 };
+const MIN = { omen: 60, reflection: 190, invitation: 40, experiment: 60, materials: 10, challenge: 25, discovery: 45 };
 
 const STOP = new Set('the a an of to and is in it its you your yours be been can that not are for or as with this these those what on but by at from do does have has into each one so if no i me my we our they them their there here then than when who which will would could should may might just only also very more most all any some out up over under about after before again once is was were am being'.split(' '));
 const words = (s) => String(s).toLowerCase().match(/[a-z']+/g)?.filter((w) => w.length > 2 && !STOP.has(w)) || [];
