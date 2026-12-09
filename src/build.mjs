@@ -5,7 +5,7 @@
 //
 //   node src/build.mjs                       build for today (Eastern time)
 //   DAILY_DATE=2027-03-14 node src/build.mjs build as if it were that day
-//   BASE_PATH=/the-daily-drift-tool          serve from a sub-folder (GitHub Pages)
+//   BASE_PATH=/sub-folder                    serve from a sub-folder (empty on daily.noladrift.com)
 //   SITE_URL=https://example.com             the public address (canonical links, sharing)
 // ─────────────────────────────────────────────────────────────
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, cpSync, existsSync } from 'node:fs';
@@ -21,9 +21,9 @@ const BASE = (process.env.BASE_PATH || '').replace(/\/$/, '');
 // SITE_URL may arrive with or without the sub-folder (GitHub's configure-pages gives
 // the full base_url, e.g. https://x.github.io/the-daily-drift-tool). Only its origin is
 // used; the path always comes from BASE_PATH, so the sub-folder can never be doubled.
-const ORIGIN = new URL(process.env.SITE_URL || 'https://sammibabe666.github.io').origin;
+const ORIGIN = new URL(process.env.SITE_URL || 'https://daily.noladrift.com').origin;
 const SITE_URL = ORIGIN + BASE;
-const PUBLIC_URL = (process.env.PUBLIC_URL ? ORIGIN + new URL(process.env.PUBLIC_URL).pathname.replace(/\/$/, '') : SITE_URL) || 'https://sammibabe666.github.io/the-daily-drift-tool';
+const PUBLIC_URL = (process.env.PUBLIC_URL ? ORIGIN + new URL(process.env.PUBLIC_URL).pathname.replace(/\/$/, '') : SITE_URL);
 export const today = (process.env.DAILY_DATE && parseISO(process.env.DAILY_DATE)) || siteToday();
 
 const data = loadCollections(ROOT);
@@ -110,6 +110,7 @@ export function build() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   for (const d of ['css', 'fonts', 'js']) cpSync(join(ROOT, 'site', d), join(OUT, d), { recursive: true });
+  write('CNAME', 'daily.noladrift.com\n'); // the custom domain (also set in Settings → Pages)
   for (const f of ['favicon.png', 'apple-touch-icon.png', 'og.jpg']) if (existsSync(join(ROOT, 'site', f))) cpSync(join(ROOT, 'site', f), join(OUT, f));
 
   write('data/drift.json', JSON.stringify({ siteUrl: PUBLIC_URL, built: toISO(today), omens: data.omens, experiments: data.experiments }));

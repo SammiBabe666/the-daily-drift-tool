@@ -1,7 +1,10 @@
 # The Daily Drift
 
 One omen and one experiment every day, from **Nola Drift**.
-Live at **https://sammibabe666.github.io/the-daily-drift-tool/** · linked from [noladrift.com](https://noladrift.com/).
+Live at **https://daily.noladrift.com/** · linked from [noladrift.com](https://noladrift.com/).
+The old address, https://sammibabe666.github.io/the-daily-drift-tool/, forwards there (GitHub does this for every page once the custom domain is set).
+
+**Domain setup** (same as the FX Mic Hub's `fx.noladrift.com`): Squarespace DNS has a custom record `CNAME daily → sammibabe666.github.io`, and this repository's Settings → Pages → Custom domain is `daily.noladrift.com` with Enforce HTTPS ticked. The publishing workflow reads those settings, so canonical links and the sitemap follow the domain with no code change.
 
 - **The Daily Omen** — 999 original passages, each with a reflection and an invitation.
 - **The Daily Experiment** — 999 creative experiments for music, sound, writing, drawing and noticing, each with materials, a challenge and a discovery.
