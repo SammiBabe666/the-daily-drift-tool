@@ -168,6 +168,7 @@ p { text-wrap: pretty; }
 
 /* ── Archive ── */
 .archive-tools { display: grid; gap: 2rem; max-width: 60rem; margin: 0 auto 3rem; }
+.archive-tools > *, .finder > *, .field-row > * { min-width: 0; } /* let narrow phones shrink the calendar and fields instead of overflowing */
 @media (min-width: 56rem) { .archive-tools { grid-template-columns: 19rem 1fr; align-items: start; } .results { grid-column: 1 / -1; } }
 .calendar { padding: 1.2rem; border: 1px solid var(--line-2); background: rgba(22,20,27,.6); }
 .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .8rem; }
@@ -183,7 +184,7 @@ a.cal-day:hover { background: var(--violet-2); color: #fff; }
 .finder { display: grid; gap: 1rem; }
 .field { display: grid; gap: .3rem; }
 .field input, .field select { width: 100%; padding: .65rem .75rem; background: rgba(9,8,12,.7); border: 1px solid var(--line-2); border-radius: 2px; }
-.field-row { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); align-items: end; }
+.field-row { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: end; }
 .check { display: flex; align-items: center; gap: .5rem; padding-bottom: .6rem; }
 .finder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 .results { display: grid; gap: .5rem; }

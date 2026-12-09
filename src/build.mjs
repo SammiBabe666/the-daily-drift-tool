@@ -18,8 +18,12 @@ import { esc, page, pageTitle, routePath } from '../site/js/render.mjs';
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = join(ROOT, 'dist');
 const BASE = (process.env.BASE_PATH || '').replace(/\/$/, '');
-const SITE_URL = (process.env.SITE_URL || 'https://sammibabe666.github.io').replace(/\/$/, '') + BASE;
-const PUBLIC_URL = process.env.PUBLIC_URL || 'https://sammibabe666.github.io/the-daily-drift-tool';
+// SITE_URL may arrive with or without the sub-folder (GitHub's configure-pages gives
+// the full base_url, e.g. https://x.github.io/the-daily-drift-tool). Only its origin is
+// used; the path always comes from BASE_PATH, so the sub-folder can never be doubled.
+const ORIGIN = new URL(process.env.SITE_URL || 'https://sammibabe666.github.io').origin;
+const SITE_URL = ORIGIN + BASE;
+const PUBLIC_URL = (process.env.PUBLIC_URL ? ORIGIN + new URL(process.env.PUBLIC_URL).pathname.replace(/\/$/, '') : SITE_URL) || 'https://sammibabe666.github.io/the-daily-drift-tool';
 export const today = (process.env.DAILY_DATE && parseISO(process.env.DAILY_DATE)) || siteToday();
 
 const data = loadCollections(ROOT);

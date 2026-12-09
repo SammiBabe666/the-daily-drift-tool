@@ -42,6 +42,12 @@ for (const f of pages) {
   if (/<img(?![^>]*\balt=)/.test(h)) err(`${at}: image without alt`);
   const visible = text(h);
   if (/\bNo\.\s*\d|\b(?:Omen|Experiment|Entry)\s*#?\d{1,4}\b|#\d{1,4}\b/.test(visible)) err(`${at}: shows an entry number`);
+  // Absolute addresses (canonical, sharing) must point inside this site, once.
+  for (const m of h.matchAll(/(?:rel="canonical" href|property="og:(?:url|image)" content)="([^"]+)"/g)) {
+    const path = new URL(m[1]).pathname;
+    if (BASE && (!path.startsWith(BASE + '/') || path.startsWith(BASE + BASE + '/'))) err(`${at}: absolute address outside the site or with a doubled folder: ${m[1]}`);
+    else if (!resolves(path)) err(`${at}: absolute address does not resolve: ${m[1]}`);
+  }
   for (const m of h.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const u = m[1].replace(/&amp;/g, '&');
     if (/^(https?:|mailto:|data:|#)/.test(u)) continue;
@@ -66,6 +72,12 @@ else {
       const has = existsSync(join(OUT, dir, e.id, 'index.html'));
       if (isRevealed(data[key], i, built) !== has) err(`${dir}/${e.id}: ${has ? 'published before its day' : 'missing its page'}`);
     });
+}
+
+// Sitemap entries resolve to built pages.
+for (const m of readFileSync(join(OUT, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)) {
+  const path = new URL(m[1]).pathname;
+  if (!resolves(path)) err(`sitemap.xml: ${m[1]} does not resolve to a built page`);
 }
 
 // The collection data; and no offline features.
