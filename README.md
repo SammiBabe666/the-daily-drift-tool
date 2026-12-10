@@ -112,3 +112,7 @@ npm run preview       # build and serve on http://localhost:8080
 ## Publishing
 
 Pushing to `main` builds, checks and publishes to GitHub Pages. An hourly scheduled run publishes the new day's pages as soon as it can after midnight Eastern, and does nothing when today's pages are already live.
+
+## Google Tag Manager (required)
+
+Every page must include the Nola Drift Google Tag Manager container `GTM-NVW5WT8J`, the same one used on noladrift.com and the FX Mic Hub. No new page is published without it. It is installed once, in `src/build.mjs` (`GTM_HEAD` in `<head>`, `GTM_BODY` right after `<body>`), and every page comes from `html()`, so new pages inherit it. `npm test` fails if any built page is missing it, has it twice, or carries another tag. Never add a second copy, another container or a direct Google Analytics tag.

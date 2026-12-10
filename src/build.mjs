@@ -39,6 +39,23 @@ const write = (rel, content) => {
 };
 
 // ── Shared pieces of every page ──
+// ── Google Tag Manager ──
+// The one container for every Nola Drift page (the same one noladrift.com and the FX Mic Hub
+// use). Every page here comes from html() below, so new pages get it automatically. Official
+// snippet: script high in <head>, noscript immediately after <body>. Never add a second copy.
+const GTM_ID = 'GTM-NVW5WT8J';
+const GTM_HEAD = `<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','${GTM_ID}');</script>
+<!-- End Google Tag Manager -->`;
+const GTM_BODY = `<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${GTM_ID}"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->`;
+
 const MOTH = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="moth" viewBox="0 0 120 80">
 <g fill="currentColor"><path d="M60 18c-3-6-7-9-10-8 2 1 5 4 7 9z" opacity=".7"/><path d="M60 18c3-6 7-9 10-8-2 1-5 4-7 9z" opacity=".7"/>
 <path d="M57 26C44 8 18 2 6 8c-5 3-3 12 4 20 8 9 22 14 36 13 7-1 11-6 11-15z" opacity=".92"/><path d="M63 26C76 8 102 2 114 8c5 3 3 12-4 20-8 9-22 14-36 13-7-1-11-6-11-15z" opacity=".92"/>
@@ -80,6 +97,7 @@ function html(route, { routeAttr = JSON.stringify(route), noindex = false, canon
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+${GTM_HEAD}
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 ${canonical ? `<link rel="canonical" href="${esc(url)}">` : ''}${noindex ? '<meta name="robots" content="noindex">' : ''}
@@ -94,6 +112,7 @@ ${canonical ? `<link rel="canonical" href="${esc(url)}">` : ''}${noindex ? '<met
 <script type="module" src="${BASE}/js/app.mjs?v=${v}"></script>
 </head>
 <body class="route-${route.name}">
+${GTM_BODY}
 ${MOTH}
 ${header(href, route.name === 'day' ? 'today' : route.name)}
 <main id="drift" tabindex="-1" data-base="${esc(BASE)}" data-day="${toISO(today)}" data-site-url="${esc(PUBLIC_URL)}" data-route="${esc(routeAttr)}">

@@ -40,6 +40,10 @@ for (const f of pages) {
   const h1 = (h.match(/<h1[\s>]/g) || []).length;
   if (h1 !== 1) err(`${at}: ${h1} h1 elements`);
   if (/<img(?![^>]*\balt=)/.test(h)) err(`${at}: image without alt`);
+  // Google Tag Manager: the Nola Drift container exactly once, script in <head>, noscript right after <body>
+  if ((h.match(/googletagmanager\.com\/gtm\.js\?id=/g) || []).length !== 1 || !h.slice(0, h.indexOf('</head>')).includes("'dataLayer','GTM-NVW5WT8J'")) err(`${at}: needs the GTM-NVW5WT8J script exactly once, in <head>`);
+  if (!/<body[^>]*>\s*<!-- Google Tag Manager \(noscript\) -->\s*<noscript><iframe src="https:\/\/www\.googletagmanager\.com\/ns\.html\?id=GTM-NVW5WT8J"/.test(h) || (h.match(/ns\.html\?id=/g) || []).length !== 1) err(`${at}: needs the GTM-NVW5WT8J noscript exactly once, right after <body>`);
+  if (/\b(?!GTM-NVW5WT8J\b)(GTM-[A-Z0-9]+|G-[A-Z0-9]{6,}|UA-\d{4,}-\d+)\b|gtag\(/.test(h)) err(`${at}: another tag or Analytics id (only GTM-NVW5WT8J belongs here)`);
   const visible = text(h);
   if (/\bNo\.\s*\d|\b(?:Omen|Experiment|Entry)\s*#?\d{1,4}\b|#\d{1,4}\b/.test(visible)) err(`${at}: shows an entry number`);
   // Absolute addresses (canonical, sharing) must point inside this site, once.
