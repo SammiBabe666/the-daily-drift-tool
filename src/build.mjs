@@ -44,7 +44,16 @@ const write = (rel, content) => {
 // use). Every page here comes from html() below, so new pages get it automatically. Official
 // snippet: script high in <head>, noscript immediately after <body>. Never add a second copy.
 const GTM_ID = 'GTM-NVW5WT8J';
-const GTM_HEAD = `<!-- Google Tag Manager -->
+// Consent defaults (Google Consent Mode v2), identical on every Nola Drift site: they must run
+// before GTM. Denied in the EU/EEA, UK and Switzerland until the visitor chooses in the banner
+// (site/js/consent.js, a copy of noladrift.com's), granted elsewhere.
+const CONSENT_DEFAULTS = `<!-- Consent defaults: must run before Google Tag Manager (see /js/consent.js) -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});
+gtag('consent','default',{analytics_storage:'granted',ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted'});
+(function(m){if(m){var v=m[1];gtag('consent','update',{analytics_storage:v,ad_storage:v,ad_user_data:v,ad_personalization:v});}})(document.cookie.match(/(?:^|;\\s*)nd_consent=(granted|denied)/));</script>`;
+const GTM_HEAD = `${CONSENT_DEFAULTS}
+<!-- Google Tag Manager -->
 <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
@@ -69,7 +78,7 @@ const header = (link, current) => `<a class="skip" href="#drift">Skip to the pag
 <nav class="nav" aria-label="The Daily Drift">${NAV.map(([n, l]) => `<a href="${esc(link({ name: n }))}" data-nav="${n}"${n === current ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<a class="nav-home" href="https://noladrift.com/">noladrift.com ↗</a></nav></header>`;
 const footer = `<footer class="foot"><svg class="moth" viewBox="0 0 120 80" aria-hidden="true" focusable="false"><use href="#moth"/></svg>
 <p>The Daily Drift · by <a href="https://noladrift.com/">Nola Drift</a> · haunted comfort for the hours between</p>
-<p class="mono">pages turn at midnight, ${esc(SITE_TZ_LABEL)}, for everyone</p></footer>`;
+<p class="mono">pages turn at midnight, ${esc(SITE_TZ_LABEL)}, for everyone · <a href="#" data-consent-open>privacy choices</a></p></footer>`;
 
 function describe(r) {
   const find = (key, id) => data[key].entries.find((e) => e.id === id);
@@ -119,6 +128,7 @@ ${header(href, route.name === 'day' ? 'today' : route.name)}
 ${route.name === 'missing' ? page(route, ctx) : page(route, ctx)}
 </main>
 ${footer}
+<script src="${BASE}/js/consent.js?v=${v}" data-theme="dark" defer></script>
 </body>
 </html>
 `;
