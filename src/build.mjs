@@ -99,7 +99,6 @@ ${header(href, route.name === 'day' ? 'today' : route.name)}
 <main id="drift" tabindex="-1" data-base="${esc(BASE)}" data-day="${toISO(today)}" data-site-url="${esc(PUBLIC_URL)}" data-route="${esc(routeAttr)}">
 ${route.name === 'missing' ? page(route, ctx) : page(route, ctx)}
 </main>
-<noscript><p class="note">You are reading the pages prepared for ${esc(toISO(today))} (${esc(SITE_TZ_LABEL)}). Turn on JavaScript to keep pages, write notes, search, and use the calendar.</p></noscript>
 ${footer}
 </body>
 </html>
@@ -115,6 +114,8 @@ export function build() {
   for (const f of ['favicon.png', 'apple-touch-icon.png', 'og.jpg']) if (existsSync(join(ROOT, 'site', f))) cpSync(join(ROOT, 'site', f), join(OUT, f));
 
   write('data/drift.json', JSON.stringify({ siteUrl: PUBLIC_URL, built: toISO(today), omens: data.omens, experiments: data.experiments }));
+  // A tiny stamp the hourly publishing check reads to see whether today's pages are live yet.
+  write('data/built.json', JSON.stringify({ built: toISO(today), tz: 'America/New_York' }) + '\n');
 
   const pages = [];
   const add = (route, opts) => { write(routePath(route).replace(/^\//, '') + 'index.html', html(route, opts)); pages.push(route); };

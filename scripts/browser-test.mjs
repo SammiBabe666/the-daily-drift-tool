@@ -3,7 +3,7 @@
 // Serves nothing itself: run `npm run preview` (or any static server on dist/) first.
 import { chromium } from 'playwright';
 import { pathToFileURL } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const URL0 = process.argv[2] || 'http://localhost:8080';
@@ -90,13 +90,13 @@ await t('keyboard: every control can be reached and used without a mouse', async
   await page.goto(URL0 + '/');
   await page.waitForSelector('#drift.is-live');
   const seen = new Set();
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 70; i++) {
     await page.keyboard.press('Tab');
     const tag = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}.${a.className || ''}|${a.textContent.trim().slice(0, 30)}` : ''; });
     seen.add(tag);
   }
   const all = [...seen].join('\n');
-  for (const want of ['Skip to the pages', 'SUMMARY', 'Keep', 'Mark as tried', 'Share']) assert.ok(all.includes(want), `reached ${want}`);
+  for (const want of ['Skip to the pages', 'SUMMARY', 'Keep', 'Mark as tried', 'Share card', 'Download card', 'Copy entry']) assert.ok(all.includes(want), `reached ${want}`);
   await page.locator('.omen-reflection summary').focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.omen-reflection').evaluate((d) => d.open), true);
@@ -138,6 +138,212 @@ await t('a page built yesterday catches up to today in the browser', async () =>
   await page.waitForFunction((d) => document.querySelector('#drift.is-live') && document.getElementById('drift').dataset.day !== d, builtDay);
   const nowTitle = (await page.locator('.omen-title').textContent()).trim();
   assert.notEqual(nowTitle, builtTitle.trim());
+  await ctx.close();
+});
+
+// ── Share cards ──
+const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), png: buf.slice(1, 4).toString() === 'PNG' });
+
+await t('download card: the omen and the experiment each become a 1080×1350 PNG named after the entry and day', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = errorsOf(page);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const day = await page.locator('#drift').getAttribute('data-day');
+  for (const kind of ['omen', 'experiment']) {
+    const art = page.locator(`article[data-kind="${kind}"]`);
+    const id = await art.getAttribute('data-id');
+    const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="download"]').click()]);
+    assert.equal(dl.suggestedFilename(), `daily-drift-${kind}-${id}-${day}.png`);
+    const file = `${SHOTS}/card-${kind}.png`;
+    await dl.saveAs(file);
+    const size = pngSize(readFileSync(file));
+    assert.ok(size.png && size.w === 1080 && size.h === 1350, JSON.stringify(size));
+    assert.match(await art.locator('.share-status').textContent(), /Card saved/);
+  }
+  assert.deepEqual(errs.filter((e) => !/favicon/i.test(e)), []);
+  await ctx.close();
+});
+
+await t('a past day’s card shows that day’s entry and date, not today’s', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const page = await ctx.newPage();
+  await page.goto(URL0 + '/day/2026-12-06/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="omen"]');
+  const id = await art.getAttribute('data-id');
+  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="download"]').click()]);
+  assert.equal(dl.suggestedFilename(), `daily-drift-omen-${id}-2026-12-06.png`);
+  const spec = await page.evaluate(async () => { const c = await import(document.querySelector('script[type=module]').src.replace(/app\.mjs.*/, 'card.mjs')); return c.readEntry(document.querySelector('article[data-kind=omen]'), 'https://daily.noladrift.com'); });
+  assert.equal(spec.dateText, 'Sunday, December 6, 2026');
+  assert.equal(spec.url, `https://daily.noladrift.com/omen/${id}/`);
+  await ctx.close();
+});
+
+await t('share card: uses the native share sheet with the image and the entry’s link when the browser can share files', async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.__shared = null;
+    navigator.canShare = (d) => !!(d && d.files && d.files.length);
+    navigator.share = async (d) => { window.__shared = { name: d.files[0].name, type: d.files[0].type, size: d.files[0].size, text: d.text, title: d.title }; };
+  });
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="experiment"]');
+  const id = await art.getAttribute('data-id');
+  await art.locator('[data-card="share"]').click();
+  await page.waitForFunction(() => window.__shared);
+  const s = await page.evaluate(() => window.__shared);
+  assert.equal(s.type, 'image/png');
+  assert.ok(s.size > 20000);
+  assert.ok(s.name.startsWith(`daily-drift-experiment-${id}-`));
+  assert.ok(s.text.includes(`/experiment/${id}/`));
+  assert.match(await art.locator('.share-status').textContent(), /Shared/);
+  await page.close();
+});
+
+await t('share card falls back to saving the PNG (and copying the link) where image sharing isn’t available', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; });
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="omen"]');
+  const id = await art.getAttribute('data-id');
+  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="share"]').click()]);
+  assert.ok(dl.suggestedFilename().includes(id));
+  await page.waitForFunction(() => /saved as a PNG/.test(document.querySelector('article[data-kind=omen] .share-status').textContent));
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith(`/omen/${id}/`));
+  // a cancelled share sheet says nothing and saves nothing
+  await ctx.close();
+});
+
+await t('copy entry: title, kind, every part and the entry’s own link', async () => {
+  const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="experiment"]');
+  const id = await art.getAttribute('data-id');
+  await art.locator('[data-card="copy"]').click();
+  await page.waitForFunction(() => /Copied/.test(document.querySelector('article[data-kind=experiment] .share-status').textContent));
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const title = (await art.locator('.exp-title').textContent()).trim();
+  for (const want of [title, 'The Daily Experiment', 'Materials:', 'Challenge:', 'Discovery:', `/experiment/${id}/`]) assert.ok(text.includes(want), want);
+  await ctx.close();
+});
+
+await t('copy entry when the clipboard is refused: the text is offered to select by hand', async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } });
+    document.execCommand = () => false;
+  });
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  await page.locator('article[data-kind="omen"] [data-card="copy"]').click();
+  const ta = page.locator('article[data-kind="omen"] .share-status textarea');
+  await ta.waitFor();
+  assert.ok((await ta.inputValue()).includes('The Daily Omen'));
+  await page.close();
+});
+
+await t('cards handle long titles, long text and special characters without leaving the frame', async () => {
+  const page = await browser.newPage();
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const out = await page.evaluate(async () => {
+    const dir = document.querySelector('script[type=module]').src.replace(/app\.mjs.*/, '');
+    const r = await import(dir + 'render.mjs'); const c = await import(dir + 'card.mjs');
+    const ctx = { href: () => '#', state: {} };
+    const o = { id: 'test-é', title: 'The Café of Half-Remembered Things, Where “Nothing” Is Ever Quite Finished — Or Lost', theme: 'grief', tags: [],
+      omen: 'Léa’s candle — “still burning” — at 3 a.m. & after; ' + 'the wax remembers every hand that ever shielded it from the draught. '.repeat(6),
+      reflection: 'r', invitation: 'Sit with it. Don’t explain it to anyone; let “enough” be enough.' };
+    const host = document.createElement('div'); host.innerHTML = r.omenCard(o, ctx, { date: '2026-12-10' }); document.body.append(host);
+    const spec = c.readEntry(host.firstElementChild, 'https://daily.noladrift.com');
+    const blob = await c.drawCard(spec);
+    const url = await new Promise((res) => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(blob); });
+    // measure with the real fonts
+    const cv = document.createElement('canvas').getContext('2d');
+    const plan = c.fitCard(spec, (t, f) => { cv.font = `${f.style === 'italic' ? 'italic ' : ''}${f.size}px "IM Fell", Georgia, serif`; return cv.measureText(t).width; });
+    host.remove();
+    return { url, title: spec.title, excerpt: plan.excerpt, titleLines: plan.title.lines.length, bottom: plan.bodyTop + plan.body.lines.length * plan.body.lh + (plan.second ? 102 + plan.second.lines.length * plan.second.lh : 0), limit: c.BOX.bottom };
+  });
+  writeFileSync(`${SHOTS}/card-long-special.png`, Buffer.from(out.url.split(',')[1], 'base64'));
+  assert.ok(out.title.includes('“Nothing”') && out.title.includes('Café'));
+  assert.ok(out.titleLines <= 3 && out.bottom <= out.limit, JSON.stringify(out, (k, v) => (k === 'url' ? undefined : v)));
+  await page.close();
+});
+
+await t('with the real fonts, all 1,998 entries fit their cards whole (no excerpts, nothing past the frame)', async () => {
+  const page = await browser.newPage();
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const bad = await page.evaluate(async () => {
+    const dir = document.querySelector('script[type=module]').src.replace(/app\.mjs.*/, '');
+    const c = await import(dir + 'card.mjs');
+    await document.fonts.load('74px "IM Fell"'); await document.fonts.load('italic 40px "IM Fell"');
+    const d = await (await fetch(document.getElementById('drift').dataset.base + '/data/drift.json')).json();
+    const cv = document.createElement('canvas').getContext('2d');
+    const measure = (t, f) => { cv.font = `${f.style === 'italic' ? 'italic ' : ''}${f.size}px "IM Fell", Georgia, serif`; return cv.measureText(t).width; };
+    const out = [];
+    for (const [key, kind] of [['omens', 'omen'], ['experiments', 'experiment']])
+      for (const e of d[key].entries) {
+        const p = c.fitCard({ kind, title: e.title, main: kind === 'omen' ? e.omen : e.experiment, second: { label: 'x', text: kind === 'omen' ? e.invitation : e.challenge } }, measure);
+        const bottom = p.bodyTop + p.body.lines.length * p.body.lh + (p.second ? 102 + p.second.lines.length * p.second.lh : 0);
+        if (p.excerpt || bottom > c.BOX.bottom || p.title.lines.length > 3) out.push(e.id);
+      }
+    return out;
+  });
+  assert.deepEqual(bad, []);
+  await page.close();
+});
+
+await t('if browser storage is refused, marks still work for the visit and the page says so plainly', async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } }); });
+  const errs = errorsOf(page);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  await page.locator('.exp [data-done]').click();
+  assert.equal(await page.locator('.exp [data-done]').getAttribute('aria-pressed'), 'true');
+  await page.waitForSelector('text=last only until you close the page');
+  assert.deepEqual(errs.filter((e) => !/favicon/i.test(e)), []);
+  await page.close();
+});
+
+await t('a returning visitor (tab left open overnight) sees the new day as soon as the tab is back in view', async () => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.clock.install({ time: new Date() });
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const day0 = await page.locator('#drift').getAttribute('data-day');
+  const title0 = (await page.locator('.omen-title').textContent()).trim();
+  await page.clock.pauseAt(new Date(Date.now() + 86400000)); // the next day, without the 30-second timer firing
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction((d) => document.getElementById('drift').dataset.day !== d, day0);
+  const day1 = await page.locator('#drift').getAttribute('data-day');
+  assert.equal((new Date(day1) - new Date(day0)) / 86400000, 1);
+  assert.notEqual((await page.locator('.omen-title').textContent()).trim(), title0);
+  await ctx.close();
+});
+
+await t('with JavaScript off: no warning banner, no dead buttons, Kept explains itself, archive links work', async () => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  await page.goto(URL0 + '/');
+  assert.equal(await page.locator('noscript').count(), 0);
+  assert.doesNotMatch(await page.locator('body').innerText(), /Turn on JavaScript/i);
+  assert.equal(await page.locator('[data-card]:visible').count(), 0);
+  await page.goto(URL0 + '/kept/');
+  assert.ok(await page.locator('.nojs-only').isVisible());
+  assert.equal(await page.locator('[data-export]:visible').count(), 0);
+  await page.goto(URL0 + '/archive/');
+  const href = await page.locator('.aomen').first().getAttribute('href');
+  await page.goto(new URL(href, URL0 + '/').href);
+  assert.ok((await page.locator('.omen-passage').textContent()).length > 20);
   await ctx.close();
 });
 

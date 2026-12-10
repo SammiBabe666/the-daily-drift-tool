@@ -57,7 +57,16 @@ const lookup = (ctx, key, id) => (ctx.index ||= indexEntries(ctx.data)).get(`${k
 // ── Small pieces ──
 const favBtn = (kind, id, on) => `<button class="mark js-only" type="button" data-fav="${kind}:${esc(id)}" aria-pressed="${on ? 'true' : 'false'}"><span aria-hidden="true">${on ? '★' : '☆'}</span> ${on ? 'Kept' : 'Keep'}</button>`;
 const noteBtn = (kind, id, has) => `<button class="mark js-only" type="button" data-note-toggle="${kind}:${esc(id)}" aria-expanded="false"><span aria-hidden="true">✎</span> ${has ? 'Your note' : 'Add a note'}</button>`;
-const shareBtn = (kind, id) => `<button class="mark js-only" type="button" data-share="${kind}:${esc(id)}"><span aria-hidden="true">↗</span> Share</button>`;
+// Sharing: a card image (share or download) and the entry as text. Browser only.
+const shareBtns = (kind, id, title) => ['share', 'download', 'copy'].map((act) => {
+  const [icon, label, aria] = {
+    share: ['↗', 'Share card', `Share “${title}” as a card`],
+    download: ['⤓', 'Download card', `Download “${title}” as a card image`],
+    copy: ['❐', 'Copy entry', `Copy “${title}” as text`],
+  }[act];
+  return `<button class="mark mark-share js-only" type="button" data-card="${act}" data-entry="${kind}:${esc(id)}" aria-label="${esc(aria)}"><span aria-hidden="true">${icon}</span> ${label}</button>`;
+}).join('');
+const shareStatus = '<p class="share-status mono js-only" role="status"></p>';
 const doneBtn = (id, on) => `<button class="mark mark-done js-only" type="button" data-done="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}"><span aria-hidden="true">${on ? '✓' : '○'}</span> ${on ? 'Tried it' : 'Mark as tried'}</button>`;
 const noteBox = (kind, id, text) => `<div class="note-box js-only" data-note-box="${kind}:${esc(id)}" hidden>
   <label class="mono" for="note-${kind}-${esc(id)}">your note · kept only on this device</label>
@@ -66,12 +75,12 @@ const noteBox = (kind, id, text) => `<div class="note-box js-only" data-note-box
 </div>`;
 
 // ── The Omen: a page from a grimoire ──
-export function omenCard(o, ctx, { level = 2, compact = false, link = false } = {}) {
+export function omenCard(o, ctx, { level = 2, compact = false, link = false, date = '' } = {}) {
   const t = themeOf(o), st = ctx.state || {};
   const h = `h${level}`, h2 = `h${level + 1}`;
   const fav = st.fav?.[`omen:${o.id}`], note = st.notes?.[`omen:${o.id}`];
   const title = link ? `<a href="${esc(ctx.href({ name: 'omen', id: o.id }))}">${esc(o.title)}</a>` : esc(o.title);
-  return `<article class="omen${compact ? ' omen-compact' : ''}" style="--accent:${t.accent}" data-kind="omen" data-id="${esc(o.id)}">
+  return `<article class="omen${compact ? ' omen-compact' : ''}" style="--accent:${t.accent}" data-kind="omen" data-id="${esc(o.id)}"${date ? ` data-date="${esc(date)}"` : ''}>
   <div class="omen-face">
     <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span><span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
     <p class="omen-theme mono">${esc(t.label)}</p>
@@ -89,20 +98,21 @@ export function omenCard(o, ctx, { level = 2, compact = false, link = false } = 
       <p>${esc(o.invitation)}</p>
     </section>
     ${o.tags?.length ? `<p class="tags mono">${o.tags.map((x) => `<span>${esc(x)}</span>`).join('')}</p>` : ''}
-    <div class="marks">${favBtn('omen', o.id, fav)}${noteBtn('omen', o.id, note)}${shareBtn('omen', o.id)}</div>
+    <div class="marks">${favBtn('omen', o.id, fav)}${noteBtn('omen', o.id, note)}${shareBtns('omen', o.id, o.title)}</div>
+    ${shareStatus}
     ${noteBox('omen', o.id, note)}
   </div>`}
 </article>`;
 }
 
 // ── The Experiment: a page from a laboratory notebook ──
-export function expCard(e, ctx, { level = 2, compact = false, link = false } = {}) {
+export function expCard(e, ctx, { level = 2, compact = false, link = false, date = '' } = {}) {
   const st = ctx.state || {};
   const h = `h${level}`, h2 = `h${level + 1}`;
   const dots = { Gentle: 1, Curious: 2, Deep: 3 }[e.difficulty] || 1;
   const fav = st.fav?.[`experiment:${e.id}`], done = st.done?.[e.id], note = st.notes?.[`experiment:${e.id}`];
   const title = link ? `<a href="${esc(ctx.href({ name: 'experiment', id: e.id }))}">${esc(e.title)}</a>` : esc(e.title);
-  return `<article class="exp${compact ? ' exp-compact' : ''}${done ? ' is-done' : ''}" data-kind="experiment" data-id="${esc(e.id)}">
+  return `<article class="exp${compact ? ' exp-compact' : ''}${done ? ' is-done' : ''}" data-kind="experiment" data-id="${esc(e.id)}"${date ? ` data-date="${esc(date)}"` : ''}>
   <header class="exp-head">
     <p class="exp-cat mono">${esc(e.category)}</p>
     <${h} class="exp-title">${title}</${h}>
@@ -119,7 +129,8 @@ export function expCard(e, ctx, { level = 2, compact = false, link = false } = {
   </div>
   <section class="exp-sec exp-discovery" aria-label="The discovery"><${h2} class="mono">the discovery</${h2}><p>${esc(e.discovery)}</p></section>
   ${e.tags?.length ? `<p class="tags mono">${e.tags.map((x) => `<span>${esc(x)}</span>`).join('')}</p>` : ''}
-  <div class="marks">${doneBtn(e.id, done)}${favBtn('experiment', e.id, fav)}${noteBtn('experiment', e.id, note)}${shareBtn('experiment', e.id)}</div>
+  <div class="marks">${doneBtn(e.id, done)}${favBtn('experiment', e.id, fav)}${noteBtn('experiment', e.id, note)}${shareBtns('experiment', e.id, e.title)}</div>
+  ${shareStatus}
   ${noteBox('experiment', e.id, note)}`}
 </article>`;
 }
@@ -151,10 +162,10 @@ export function dayView(date, ctx) {
   return `${dateline(date, ctx)}
 <div class="pair">
   <section class="pane pane-omen" aria-labelledby="k-omen"><h2 class="kicker mono" id="k-omen">${isToday ? 'Today’s omen' : 'The omen'}</h2>
-    ${o ? omenCard(o, ctx, { level: 3, link: true }) : '<p class="note">No omen yet on this day.</p>'}</section>
+    ${o ? omenCard(o, ctx, { level: 3, link: true, date: toISO(date) }) : '<p class="note">No omen yet on this day.</p>'}</section>
   ${o && e ? thread(o, e) : ''}
   <section class="pane pane-exp" aria-labelledby="k-exp"><h2 class="kicker mono" id="k-exp">${isToday ? 'Today’s experiment' : 'The experiment'}</h2>
-    ${e ? expCard(e, ctx, { level: 3, link: true }) : '<p class="note">No experiment yet on this day.</p>'}</section>
+    ${e ? expCard(e, ctx, { level: 3, link: true, date: toISO(date) }) : '<p class="note">No experiment yet on this day.</p>'}</section>
 </div>
 ${dayNav(date, ctx)}`;
 }
@@ -184,7 +195,9 @@ export function entryView(key, id, ctx) {
   if (!hit || !isRevealed(hit.col, hit.position, ctx.today))
     return sealed('Not yet', `This ${kind} has not surfaced yet, or the link is not quite right. Every entry arrives on its own day.`, ctx);
   const days = appearances(hit.col, hit.position, ctx.today).reverse();
-  const card = kind === 'omen' ? omenCard(hit.e, ctx, { level: 1 }) : expCard(hit.e, ctx, { level: 1 });
+  // The card's date is the latest day this entry surfaced.
+  const opts = { level: 1, date: toISO(days[0]) };
+  const card = kind === 'omen' ? omenCard(hit.e, ctx, opts) : expCard(hit.e, ctx, opts);
   return `${card}
 <aside class="seen"><h2 class="mono">surfaced on</h2><ul>${days.map((d) => `<li><a href="${esc(ctx.href(sameDay(d, ctx.today) ? { name: 'today' } : { name: 'day', date: toISO(d) }))}">${esc(formatDate(d))}</a></li>`).join('')}</ul>
 <p class="js-only"><button class="btn btn-ghost" type="button" data-random="${kind}">Rediscover another ${kind}</button></p></aside>`;
@@ -251,11 +264,14 @@ export function savedView(ctx) {
   }).join('');
   const block = (h, list, empty) => `<section class="saved-sec"><h2 class="mono">${h}</h2>${list ? `<ul>${list}</ul>` : `<p class="note">${empty}</p>`}</section>`;
   return `<p class="lede">Everything here lives only in this browser, on this device. No account, no streaks, nothing owed.</p>
+<p class="note nojs-only">Your kept pages are stored by your browser, so this page needs JavaScript to show them. Every omen and experiment is still open in the <a href="${esc(ctx.href({ name: 'archive' }))}">archive</a>.</p>
+<div class="js-only">
 ${block('omens you kept', favO, 'Press ☆ Keep on an omen to set it aside here.')}
 ${block('experiments you kept', favE, 'Press ☆ Keep on an experiment to set it aside here.')}
 ${block('experiments you tried', done, 'Nothing marked as tried yet. There is no hurry.')}
 ${block('your notes', notes, 'Notes you write beside an omen or experiment will gather here.')}
-<p class="saved-tools"><button class="btn btn-ghost" type="button" data-export>Save a copy of my notes</button> <button class="text-link" type="button" data-import>bring notes back in</button><input type="file" accept="application/json" data-import-file hidden></p>`;
+<p class="saved-tools"><button class="btn btn-ghost" type="button" data-export>Save a copy of my notes</button> <button class="text-link" type="button" data-import>bring notes back in</button><input type="file" accept="application/json" data-import-file hidden></p>
+</div>`;
 }
 
 export function aboutView(ctx) {

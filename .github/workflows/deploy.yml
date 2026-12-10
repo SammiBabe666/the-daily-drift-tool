@@ -5,9 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Shortly after midnight Eastern time (04:07 UTC in summer, 05:07 UTC in winter),
-    # so the pre-built pages match the new day. The browser also catches up on its own.
-    - cron: '7 4,5 * * *'
+    # Every hour. GitHub often starts scheduled runs hours late or skips them
+    # (the nightly runs here started 11–15 hours late in December 2026), so one
+    # nightly run can leave yesterday's pages up for most of the next day. Each run first
+    # checks whether the live site already has today's pages (Eastern time) and
+    # stops there if it does, so only the first run after midnight publishes.
+    - cron: '17 * * * *'
 
 permissions:
   contents: read
@@ -21,36 +24,58 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.due.outputs.publish }}
     steps:
+      - name: Are today's pages already live?
+        id: due
+        run: |
+          today=$(TZ=America/New_York date +%F)
+          live=$(curl -fsS --max-time 20 https://daily.noladrift.com/data/built.json | sed -n 's/.*"built":"\([0-9-]*\)".*/\1/p' || true)
+          echo "today (Eastern): $today · live: ${live:-unknown}"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$live" = "$today" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.due.outputs.publish == 'true'
       - uses: actions/setup-node@v4
+        if: steps.due.outputs.publish == 'true'
         with:
           node-version: 22
       - name: Validate both collections
+        if: steps.due.outputs.publish == 'true'
         run: node scripts/validate.mjs
       - name: Date and rotation tests (several time zones)
+        if: steps.due.outputs.publish == 'true'
         run: |
           node scripts/test-dates.mjs
           TZ=Pacific/Kiritimati node scripts/test-dates.mjs
           TZ=Pacific/Pago_Pago node scripts/test-dates.mjs
       - id: pages
+        if: steps.due.outputs.publish == 'true'
         uses: actions/configure-pages@v5
       - name: Build
+        if: steps.due.outputs.publish == 'true'
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           PUBLIC_URL: ${{ steps.pages.outputs.base_url }}
         run: node src/build.mjs
       - name: Check the built site
+        if: steps.due.outputs.publish == 'true'
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: node scripts/check-site.mjs
       - uses: actions/upload-pages-artifact@v3
+        if: steps.due.outputs.publish == 'true'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

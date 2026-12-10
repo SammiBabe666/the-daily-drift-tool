@@ -9,6 +9,7 @@
 import { parseISO, toISO, sameDay, siteToday, msUntilZonedMidnight, dayNumber, addDays, formatMonth, firstStart, entryFor, statusOf, isRevealed, appearances, formatShort } from './core.mjs';
 import { esc, page, pageTitle, parseRoute, routePath, indexEntries } from './render.mjs';
 import { THEMES } from './taxonomy.mjs';
+import { readEntry, drawCard, entryText, cardFileName } from './card.mjs';
 
 const main = document.getElementById('drift');
 const base = (main && main.dataset.base) || '';
@@ -24,6 +25,9 @@ let memoryOnly = false;
 function saveState() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); memoryOnly = false; return true; } catch { memoryOnly = true; return false; }
 }
+
+// Pages whose content depends on which day it is.
+const DATED = new Set(['today', 'archive', 'omen', 'experiment', 'day']);
 
 // ── Links ──
 const href = (r) => base + routePath(r);
@@ -121,12 +125,8 @@ document.addEventListener('click', async (ev) => {
     box.hidden = !box.hidden;
     t.setAttribute('aria-expanded', String(!box.hidden));
     if (!box.hidden) box.querySelector('textarea').focus();
-  } else if (t.dataset.share) {
-    const [kind, id] = t.dataset.share.split(/:(.*)/s);
-    const card = t.closest('[data-kind]');
-    const title = card?.querySelector('.omen-title, .exp-title')?.textContent.trim() || 'The Daily Drift';
-    const url = publicUrl({ name: kind, id });
-    await share({ title: `${title} · The Daily Drift`, text: `${title}, from Nola Drift’s Daily Drift`, url }, t);
+  } else if (t.dataset.card) {
+    await cardAction(t);
   } else if (t.dataset.random) {
     try { await loadData(); } catch { return flash(t, 'Could not reach the collection just now.'); }
     const pick = randomEntry(t.dataset.random);
@@ -177,10 +177,113 @@ function flash(el, msg) {
   setTimeout(() => p.remove(), 6000);
 }
 
-async function share({ title, text, url }, btn) {
-  try { if (navigator.share && url) { await navigator.share({ title, text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); flash(btn, 'Link copied.'); }
-  catch { const p = document.createElement('p'); p.className = 'note'; p.innerHTML = `Copy this link: <input class="share-field" readonly value="${esc(url)}" aria-label="Share link">`; btn.closest('.marks')?.after(p); p.querySelector('input').select(); }
+// ── Share cards: share, download, copy ──
+// The card is made from the entry on the page (its <article>), so it always shows
+// the entry being read, whatever day it is. Made once per entry, then reused.
+const siteUrl = () => (main.dataset.siteUrl || location.origin + base).replace(/\/$/, '');
+const cards = new Map();
+function cardFor(article) {
+  const key = `${article.dataset.kind}:${article.dataset.id}:${article.dataset.date || ''}`;
+  if (!cards.has(key)) {
+    const spec = readEntry(article, siteUrl());
+    const p = drawCard(spec).then((blob) => ({ spec, blob }));
+    p.catch(() => cards.delete(key)); // try again next time
+    cards.set(key, p);
+  }
+  return cards.get(key);
+}
+// Start drawing as soon as a hand or focus reaches a share button, so the
+// share sheet can open within the same tap (Safari is strict about that).
+const warm = (ev) => {
+  const b = ev.target.closest?.('[data-card="share"], [data-card="download"]');
+  const a = b && b.closest('article[data-kind]');
+  if (a) cardFor(a).catch(() => {});
+};
+main?.addEventListener('pointerover', warm);
+main?.addEventListener('focusin', warm);
+main?.addEventListener('touchstart', warm, { passive: true });
+
+function status(btn, msg, kind = 'ok') {
+  const box = btn.closest('article')?.querySelector('.share-status');
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.toggle('is-error', kind === 'error');
+  clearTimeout(box._t);
+  if (msg && kind !== 'busy') box._t = setTimeout(() => { box.textContent = ''; }, 7000);
+}
+function busy(btn, on) {
+  btn.toggleAttribute('aria-busy', on);
+  btn.disabled = on;
+}
+
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+  document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function cardAction(btn) {
+  const article = btn.closest('article[data-kind]');
+  if (!article || btn.disabled) return;
+  const act = btn.dataset.card;
+  if (act === 'copy') {
+    const spec = readEntry(article, siteUrl());
+    if (await copyText(entryText(spec))) status(btn, 'Copied: the full entry and its link.');
+    else showManualCopy(btn, entryText(spec));
+    return;
+  }
+  busy(btn, true);
+  status(btn, 'Making the card…', 'busy');
+  let made;
+  try { made = await cardFor(article); } catch (err) {
+    console.warn('daily drift card:', err);
+    busy(btn, false);
+    return status(btn, 'The card could not be made in this browser. “Copy entry” still works.', 'error');
+  }
+  busy(btn, false);
+  const { spec, blob } = made;
+  const name = cardFileName(spec);
+  if (act === 'share') {
+    const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
+    const payload = { title: `${spec.title} · The Daily Drift`, text: `${spec.title}, from Nola Drift’s Daily Drift: ${spec.url}` };
+    try {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ ...payload, files: [file] });
+        return status(btn, 'Shared.');
+      }
+    } catch (e) {
+      if (e?.name === 'AbortError') return status(btn, '');
+      // NotAllowedError etc.: fall back to saving the image below.
+    }
+    saveBlob(blob, name);
+    const copied = await copyText(spec.url);
+    return status(btn, copied ? 'Sharing images isn’t available here, so the card was saved as a PNG and the link copied.' : 'Sharing images isn’t available here, so the card was saved as a PNG.');
+  }
+  saveBlob(blob, name);
+  status(btn, `Card saved: ${name}`);
+}
+
+function showManualCopy(btn, text) {
+  const box = btn.closest('article')?.querySelector('.share-status');
+  if (!box) return;
+  box.textContent = '';
+  const label = document.createElement('label');
+  label.className = 'mono'; label.textContent = 'Copying isn’t allowed here. Select the text below and copy it:';
+  const ta = document.createElement('textarea');
+  ta.className = 'share-field'; ta.readOnly = true; ta.rows = 5; ta.value = text;
+  label.append(ta); box.append(label); ta.focus(); ta.select();
 }
 
 function go(route) {
@@ -289,7 +392,7 @@ async function boot() {
   const built = parseISO(main.dataset.day);
   // The page needs drawing here when it was built for an earlier day, it shows
   // Kept, or it is the "not found" page standing in for a newly revealed entry.
-  const stale = built && !sameDay(built, today) && (route.name === 'today' || route.name === 'archive' || route.name === 'omen' || route.name === 'experiment');
+  const stale = built && !sameDay(built, today) && DATED.has(route.name);
   const needs = stale || route.name === 'saved' || main.dataset.route === 'path';
   if (!needs) { enhance(route); return; }
   try {
@@ -304,20 +407,38 @@ async function boot() {
 }
 boot();
 
-// Turn the page at midnight (site time) if it is showing today.
+// ── Keeping the day right ──
+// A page can outlive its day: a tab left open overnight, a page restored from
+// the back/forward cache, a phone waking from sleep. Whenever the page comes
+// back into view (and every 30 seconds while it is open), compare the day it
+// shows with today on the site clock and redraw if they differ. Nothing about
+// the day is ever stored; it is always worked out fresh from the clock.
+let turning = false;
+async function keepDay() {
+  if (!main || turning) return;
+  tick();
+  const shown = parseISO(main.dataset.day), today = siteToday();
+  if (shown && sameDay(shown, today)) return;
+  const route = currentRoute();
+  if (!DATED.has(route.name)) { main.dataset.day = toISO(today); return; }
+  turning = true;
+  try {
+    await loadData();
+    draw(route, today);
+  } catch {
+    // Reload once for the new day (the server has pages for it); never loop.
+    const k = 'daily-drift-turned', t = toISO(today);
+    let done = null;
+    try { done = sessionStorage.getItem(k); sessionStorage.setItem(k, t); } catch { done = t; }
+    if (done !== t) location.reload();
+    else if (!main.querySelector('.note.error')) note('A new day has begun, but its pages could not be opened just now. Please reload in a moment.', 'error');
+  } finally { turning = false; }
+}
 if (main) {
-  let shown = siteToday();
-  setInterval(() => {
-    tick();
-    const now = siteToday();
-    if (!sameDay(now, shown)) {
-      shown = now;
-      const r = currentRoute();
-      if (r.name === 'today' || r.name === 'archive') {
-        location.reload();
-      }
-    }
-  }, 30000);
+  setInterval(keepDay, 30000);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) keepDay(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepDay(); });
+  window.addEventListener('focus', keepDay);
 }
 
 // Keep the marks in step if another tab changes them.

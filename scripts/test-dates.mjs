@@ -6,6 +6,7 @@ import {
   parseISO, toISO, addDays, entryFor, statusOf, dayIndex, cyclePosition, cycleNumber, dateForPosition,
   appearances, revealedCount, isRevealed, siteToday, zonedToday, msUntilZonedMidnight, dayNumber, datesBetween, firstStart,
 } from '../site/js/core.mjs';
+import { wrapLines, clampLines, fitCard, entryText, cardFileName, BOX } from '../site/js/card.mjs';
 import { page, dayView, entryView, archiveView, savedView, aboutView, parseRoute, routePath, indexEntries } from '../site/js/render.mjs';
 
 const data = loadCollections();
@@ -156,6 +157,98 @@ t('links round-trip: every route path parses back to the same route', () => {
 t('every entry in both collections has its own address', () => {
   const idx = indexEntries(data);
   assert.equal(idx.size, data.omens.entries.length + data.experiments.entries.length);
+});
+
+// ── The December 2026 date report: a page showing Monday 7 December on Thursday 10 December ──
+t('regression: Thursday 10 December 2026 is Thursday 10 December at every hour, for every visitor', () => {
+  // Every instant of 10 Dec on the Eastern clock: 05:00 UTC on the 10th to 04:59 UTC on the 11th.
+  for (let h = 0; h < 24; h++) {
+    const instant = new Date(Date.UTC(2026, 11, 10, 5 + h, 0));
+    assert.deepEqual(siteToday(instant), { y: 2026, m: 12, d: 10 }, `hour ${h}`);
+  }
+  assert.deepEqual(siteToday(new Date(Date.UTC(2026, 11, 10, 4, 59, 59))), { y: 2026, m: 12, d: 9 });
+  assert.deepEqual(siteToday(new Date(Date.UTC(2026, 11, 11, 5, 0, 0))), { y: 2026, m: 12, d: 11 });
+  const ctx = { data, today: { y: 2026, m: 12, d: 10 }, href: (r) => routePath(r), state: {} };
+  const html = page({ name: 'today' }, ctx);
+  assert.ok(html.includes('Thursday, December 10, 2026'), 'today page shows Thursday, December 10, 2026');
+  assert.ok(!html.includes('December 7'), 'no stale date anywhere on the page');
+  // Day 6 of the rotation (5 Dec is day 1): the sixth entry of each collection.
+  assert.ok(html.includes(`data-id="${data.omens.entries[5].id}" data-date="2026-12-10"`));
+  assert.ok(html.includes(`data-id="${data.experiments.entries[5].id}" data-date="2026-12-10"`));
+});
+
+t('midnight rollover: the day and both entries change at 00:00 Eastern, not at 00:00 UTC or local time', () => {
+  const before = siteToday(new Date(Date.UTC(2026, 11, 11, 4, 59, 59))); // 23:59:59 on 10 Dec, Eastern
+  const after = siteToday(new Date(Date.UTC(2026, 11, 11, 5, 0, 0)));     // 00:00:00 on 11 Dec, Eastern
+  assert.notEqual(entryFor(data.omens, before).id, entryFor(data.omens, after).id);
+  assert.notEqual(entryFor(data.experiments, before).id, entryFor(data.experiments, after).id);
+  // At 00:30 UTC on the 11th it is still the 10th in Cincinnati, whatever this machine thinks.
+  assert.deepEqual(siteToday(new Date(Date.UTC(2026, 11, 11, 0, 30))), { y: 2026, m: 12, d: 10 });
+});
+
+t('a page built on an earlier day is recognisably stale (what the browser checks to redraw)', () => {
+  const built = parseISO('2026-12-07'), today = siteToday(new Date(Date.UTC(2026, 11, 10, 17)));
+  assert.ok(dayNumber(today) - dayNumber(built) === 3);
+  const fresh = page({ name: 'today' }, { data, today, href: (r) => routePath(r), state: {} });
+  const stale = page({ name: 'today' }, { data, today: built, href: (r) => routePath(r), state: {} });
+  assert.notEqual(fresh, stale);
+});
+
+// ── Share cards ──
+t('every card shows the entry it sits on, with that day’s date (not just today’s pair)', () => {
+  const today = parseISO('2026-12-10');
+  const ctx = { data, today, href: (r) => routePath(r), state: {} };
+  const past = dayView(parseISO('2026-12-06'), ctx);
+  assert.ok(past.includes(`data-id="${data.omens.entries[1].id}" data-date="2026-12-06"`));
+  assert.ok(past.includes(`data-entry="omen:${data.omens.entries[1].id}"`));
+  assert.ok(past.includes(`data-entry="experiment:${data.experiments.entries[1].id}"`));
+  // An entry's own page dates its card with the latest day it surfaced.
+  const own = entryView('omens', data.omens.entries[2].id, ctx);
+  assert.ok(own.includes('data-date="2026-12-07"'));
+  for (const act of ['share', 'download', 'copy']) assert.ok(own.includes(`data-card="${act}"`));
+  assert.ok(/aria-label="Share “[^"]+” as a card"/.test(own), 'share buttons have accessible names that name the entry');
+});
+
+const fake = (t, f = { size: 40 }) => [...String(t)].length * f.size * 0.5; // a monospace-ish stand-in for a canvas
+t('card text wraps inside the column, keeps line breaks, and splits over-long words', () => {
+  const lines = wrapLines('one two three four five six seven eight nine ten', 200, (t) => t.length * 20);
+  assert.ok(lines.every((l) => l.length * 20 <= 200));
+  assert.deepEqual(wrapLines('a\nb', 1000, (t) => t.length), ['a', 'b']);
+  const long = wrapLines('x'.repeat(60), 200, (t) => t.length * 20);
+  assert.ok(long.length > 1 && long.every((l) => l.length * 20 <= 200));
+  const c = clampLines('word '.repeat(200), 300, 3, (t) => t.length * 10);
+  assert.ok(c.cut && c.lines.length <= 3 && c.lines.at(-1).endsWith('…'));
+});
+
+t('every entry fits its card: nothing crosses the frame, long entries step down gracefully', () => {
+  const spec = (e, kind) => ({
+    kind, title: e.title, main: kind === 'omen' ? e.omen : e.experiment,
+    second: kind === 'omen' ? { label: 'the invitation', text: e.invitation } : { label: 'the challenge', text: e.challenge },
+  });
+  let withSecond = 0;
+  for (const [key, kind] of [['omens', 'omen'], ['experiments', 'experiment']])
+    for (const e of data[key].entries) {
+      const p = fitCard(spec(e, kind), fake);
+      const bottom = p.bodyTop + p.body.lines.length * p.body.lh + (p.second ? 102 + p.second.lines.length * p.second.lh : 0);
+      assert.ok(bottom <= BOX.bottom, `${e.id} overflows (${bottom})`);
+      assert.ok(p.title.lines.length <= 3 && p.title.lines.every((l) => fake(l, p.title.font) <= BOX.w), `${e.id} title`);
+      assert.ok(p.body.lines.every((l) => fake(l, p.body.font) <= BOX.w), `${e.id} body`);
+      assert.ok(!p.excerpt, `${e.id} should fit whole`);
+      if (p.second) withSecond++;
+    }
+  assert.ok(withSecond > 1500, `most cards carry their invitation or challenge (${withSecond})`);
+  // Far longer than anything in the collections: becomes an excerpt that still fits.
+  const huge = fitCard({ kind: 'omen', title: 'A Title That Goes On and On Past Every Reasonable Length For a Heading', main: 'Night é — “quoted” ' .repeat(120), second: { label: 'x', text: 'y' } }, fake);
+  assert.ok(huge.excerpt && huge.body.lines.at(-1).endsWith('…'));
+  assert.ok(huge.bodyTop + huge.body.lines.length * huge.body.lh <= BOX.bottom);
+});
+
+t('“Copy entry” text holds the title, kind, every part and the link; file names describe the card', () => {
+  const s = { kind: 'omen', id: 'the-night-garden', title: 'The Night Garden', label: 'The Daily Omen', facet: 'darkness', date: '2026-12-10', dateText: 'Thursday, December 10, 2026',
+    url: 'https://daily.noladrift.com/omen/the-night-garden/', parts: [['omen', 'Some flowers…'], ['reflection', 'Not everything…'], ['invitation', 'Notice…']] };
+  const text = entryText(s);
+  for (const bit of ['The Night Garden', 'The Daily Omen · darkness · Thursday, December 10, 2026', 'Some flowers…', 'Reflection: Not everything…', 'Invitation: Notice…', 'https://daily.noladrift.com/omen/the-night-garden/']) assert.ok(text.includes(bit), bit);
+  assert.equal(cardFileName(s), 'daily-drift-omen-the-night-garden-2026-12-10.png');
 });
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
