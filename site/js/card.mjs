@@ -194,8 +194,12 @@ export function entryText(spec) {
   ].join('\n');
 }
 
-// A descriptive file name: daily-drift-omen-the-night-garden-2026-12-10.png
-export const cardFileName = (spec) => `daily-drift-${spec.kind}-${spec.id}${spec.date ? '-' + spec.date : ''}.png`;
+// A descriptive, safe file name: nola-drift-daily-omen-the-night-garden-2026-12-10.png
+// (plain ASCII letters, digits and hyphens only, so every phone and computer keeps it as is).
+const fileSlug = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+export const cardFileName = (spec) => ['nola-drift-daily', fileSlug(spec.kind), fileSlug(spec.id), /^\d{4}-\d{2}-\d{2}$/.test(spec.date || '') ? spec.date : '']
+  .filter(Boolean).join('-') + '.png';
 
 // ── Drawing ──
 

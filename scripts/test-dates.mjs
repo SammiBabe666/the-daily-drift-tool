@@ -205,8 +205,10 @@ t('every card shows the entry it sits on, with that day’s date (not just today
   // An entry's own page dates its card with the latest day it surfaced.
   const own = entryView('omens', data.omens.entries[2].id, ctx);
   assert.ok(own.includes('data-date="2026-12-07"'));
-  for (const act of ['share', 'download', 'copy']) assert.ok(own.includes(`data-card="${act}"`));
-  assert.ok(/aria-label="Share “[^"]+” as a card"/.test(own), 'share buttons have accessible names that name the entry');
+  for (const act of ['save', 'share', 'copy']) assert.ok(own.includes(`data-card="${act}"`));
+  assert.ok(own.indexOf('data-card="save"') < own.indexOf('data-card="share"'), 'Save image comes first');
+  assert.ok(/>\s*Save image<\/button>/.test(own) && />\s*Share image<\/button>/.test(own), 'buttons read Save image and Share image');
+  assert.ok(/aria-label="Save “[^"]+” as an image[^"]*"/.test(own) && /aria-label="Share “[^"]+” as an image"/.test(own), 'image buttons have accessible names that name the entry');
 });
 
 const fake = (t, f = { size: 40 }) => [...String(t)].length * f.size * 0.5; // a monospace-ish stand-in for a canvas
@@ -248,7 +250,13 @@ t('“Copy entry” text holds the title, kind, every part and the link; file na
     url: 'https://daily.noladrift.com/omen/the-night-garden/', parts: [['omen', 'Some flowers…'], ['reflection', 'Not everything…'], ['invitation', 'Notice…']] };
   const text = entryText(s);
   for (const bit of ['The Night Garden', 'The Daily Omen · darkness · Thursday, December 10, 2026', 'Some flowers…', 'Reflection: Not everything…', 'Invitation: Notice…', 'https://daily.noladrift.com/omen/the-night-garden/']) assert.ok(text.includes(bit), bit);
-  assert.equal(cardFileName(s), 'daily-drift-omen-the-night-garden-2026-12-10.png');
+  assert.equal(cardFileName(s), 'nola-drift-daily-omen-the-night-garden-2026-12-10.png');
+  // Nothing in a file name that a phone or computer might change or refuse.
+  assert.equal(cardFileName({ ...s, kind: 'experiment', id: 'Café “Night”/Rain: #1?' }), 'nola-drift-daily-experiment-cafe-night-rain-1-2026-12-10.png');
+  assert.equal(cardFileName({ ...s, date: '' }), 'nola-drift-daily-omen-the-night-garden.png');
+  for (const e of [...data.omens.entries.map((x) => ['omen', x.id]), ...data.experiments.entries.map((x) => ['experiment', x.id])]) {
+    assert.match(cardFileName({ kind: e[0], id: e[1], date: '2026-12-10' }), /^nola-drift-daily-(omen|experiment)-[a-z0-9-]+-2026-12-10\.png$/);
+  }
 });
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

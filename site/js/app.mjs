@@ -105,6 +105,7 @@ function enhance(route) {
   applyState();
   tick();
   if (route.name === 'archive') archive();
+  watchCards();
 }
 
 // ── Clicks (one listener for everything) ──
@@ -177,50 +178,100 @@ function flash(el, msg) {
   setTimeout(() => p.remove(), 6000);
 }
 
-// ── Share cards: share, download, copy ──
+// ── Share cards: save image, share image, copy entry ──
 // The card is made from the entry on the page (its <article>), so it always shows
 // the entry being read, whatever day it is. Made once per entry, then reused.
+//
+// Save image, by device:
+//   iPhone / iPad  → the iOS share sheet with just the image, where "Save Image"
+//                    puts it in Photos. Websites can't write to Photos on their
+//                    own; the visitor's own tap in that sheet does it. Where the
+//                    sheet can't take files, the image is shown on the page to
+//                    press and hold ("Save to Photos"), with a PNG download too.
+//   Android        → a straight PNG download (Downloads, which Photos / Gallery
+//                    shows); "Share image" offers the share sheet as well.
+//   Computers      → an ordinary PNG download at full size (1080 × 1350).
+// Share image: the share sheet with the image and the entry's link; where images
+// can't be shared, the link alone; where nothing can be shared, the link is copied.
 const siteUrl = () => (main.dataset.siteUrl || location.origin + base).replace(/\/$/, '');
+const device = (() => {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'desktop';
+})();
 const cards = new Map();
+const cardKey = (article) => `${article.dataset.kind}:${article.dataset.id}:${article.dataset.date || ''}`;
 function cardFor(article) {
-  const key = `${article.dataset.kind}:${article.dataset.id}:${article.dataset.date || ''}`;
+  const key = cardKey(article);
   if (!cards.has(key)) {
     const spec = readEntry(article, siteUrl());
-    const p = drawCard(spec).then((blob) => ({ spec, blob }));
+    const p = drawCard(spec).then((blob) => {
+      if (!blob || !blob.size) throw new Error('empty image');
+      const made = { spec, blob, name: cardFileName(spec) };
+      p.ready = made; // lets a tap use the image at once, inside the same gesture
+      return made;
+    });
     p.catch(() => cards.delete(key)); // try again next time
     cards.set(key, p);
   }
   return cards.get(key);
 }
-// Start drawing as soon as a hand or focus reaches a share button, so the
-// share sheet can open within the same tap (Safari is strict about that).
+const imageFile = ({ blob, name }) => {
+  try { return typeof File === 'function' ? new File([blob], name, { type: 'image/png', lastModified: Date.now() }) : null; } catch { return null; }
+};
+const canShareFiles = (files) => {
+  try { return !!(files[0] && navigator.share && navigator.canShare?.({ files })); } catch { return false; }
+};
+
+// Draw cards before they are asked for: when a hand or focus reaches an image
+// button, and quietly when the buttons scroll into view. Then the share sheet can
+// open within the very tap (iPhone Safari only allows it during the tap).
 const warm = (ev) => {
-  const b = ev.target.closest?.('[data-card="share"], [data-card="download"]');
+  const b = ev.target.closest?.('[data-card="share"], [data-card="save"]');
   const a = b && b.closest('article[data-kind]');
   if (a) cardFor(a).catch(() => {});
 };
 main?.addEventListener('pointerover', warm);
+main?.addEventListener('pointerdown', warm);
 main?.addEventListener('focusin', warm);
 main?.addEventListener('touchstart', warm, { passive: true });
+const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 400));
+const seen = typeof window.IntersectionObserver === 'function' ? new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue;
+    seen.unobserve(e.target);
+    const a = e.target.closest('article[data-kind]');
+    if (a) idle(() => cardFor(a).catch(() => {}));
+  }
+}, { rootMargin: '200px 0px' }) : null;
+function watchCards() {
+  if (!seen) return;
+  seen.disconnect();
+  main.querySelectorAll('article[data-kind] [data-card="save"]').forEach((b) => seen.observe(b));
+}
 
 function status(btn, msg, kind = 'ok') {
   const box = btn.closest('article')?.querySelector('.share-status');
   if (!box) return;
+  clearTimeout(box._t);
+  if (box._url) { URL.revokeObjectURL(box._url); box._url = null; }
   box.textContent = msg;
   box.classList.toggle('is-error', kind === 'error');
-  clearTimeout(box._t);
-  if (msg && kind !== 'busy') box._t = setTimeout(() => { box.textContent = ''; }, 7000);
+  if (msg && kind === 'ok') box._t = setTimeout(() => { box.textContent = ''; }, 9000);
 }
+// While one image action runs, both image buttons on that entry wait, so repeated
+// taps can't start several downloads or share sheets.
 function busy(btn, on) {
-  btn.toggleAttribute('aria-busy', on);
-  btn.disabled = on;
+  const group = btn.closest('.marks')?.querySelectorAll('[data-card="save"], [data-card="share"]') || [btn];
+  group.forEach((b) => { b.disabled = on; b.toggleAttribute('aria-busy', on && b === btn); });
 }
 
 function saveBlob(blob, name) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
+  a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener';
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // slow phones can take a while to pick it up
 }
 
 async function copyText(text) {
@@ -234,55 +285,119 @@ async function copyText(text) {
   return ok;
 }
 
+// iPhone without file sharing: show the card itself to press and hold.
+function showHoldToSave(btn, made) {
+  const box = btn.closest('article')?.querySelector('.share-status');
+  if (!box) return saveBlob(made.blob, made.name);
+  status(btn, '', 'hold');
+  const url = URL.createObjectURL(made.blob);
+  box._url = url;
+  const fig = document.createElement('figure');
+  fig.className = 'share-hold';
+  const img = new Image();
+  img.src = url; img.alt = `The card for “${made.spec.title}”`; img.width = 1080; img.height = 1350;
+  const cap = document.createElement('figcaption');
+  cap.textContent = 'Press and hold the image, then tap “Save to Photos”. ';
+  const a = document.createElement('a');
+  a.href = url; a.download = made.name; a.textContent = 'Or download the PNG';
+  cap.append(a);
+  fig.append(img, cap);
+  box.append(fig);
+  img.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+}
+
 async function cardAction(btn) {
   const article = btn.closest('article[data-kind]');
   if (!article || btn.disabled) return;
-  const act = btn.dataset.card;
+  const act = btn.dataset.card === 'download' ? 'save' : btn.dataset.card;
   if (act === 'copy') {
     const spec = readEntry(article, siteUrl());
     if (await copyText(entryText(spec))) status(btn, 'Copied: the full entry and its link.');
     else showManualCopy(btn, entryText(spec));
     return;
   }
+  // If the card is already drawn, use it straight away, still inside the tap.
+  const pending = cardFor(article);
+  let made = pending.ready;
+  const fresh = !made; // had to wait: a share sheet may now need a second tap
   busy(btn, true);
-  status(btn, 'Making the card…', 'busy');
-  let made;
-  try { made = await cardFor(article); } catch (err) {
+  try {
+    if (!made) {
+      status(btn, 'Preparing the image…', 'busy');
+      const slow = setTimeout(() => status(btn, 'Still preparing the image (waiting for the fonts)…', 'busy'), 2500);
+      try { made = await pending; } finally { clearTimeout(slow); }
+    }
+  } catch (err) {
     console.warn('daily drift card:', err);
     busy(btn, false);
-    return status(btn, 'The card could not be made in this browser. “Copy entry” still works.', 'error');
+    return status(btn, 'The image could not be made in this browser. “Copy entry” still works.', 'error');
   }
-  busy(btn, false);
-  const { spec, blob } = made;
-  const name = cardFileName(spec);
-  if (act === 'share') {
-    const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
-    const payload = { title: `${spec.title} · The Daily Drift`, text: `${spec.title}, from Nola Drift’s Daily Drift: ${spec.url}` };
-    try {
-      if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ ...payload, files: [file] });
-        return status(btn, 'Shared.');
-      }
-    } catch (e) {
-      if (e?.name === 'AbortError') return status(btn, '');
-      // NotAllowedError etc.: fall back to saving the image below.
-    }
-    saveBlob(blob, name);
-    const copied = await copyText(spec.url);
-    return status(btn, copied ? 'Sharing images isn’t available here, so the card was saved as a PNG and the link copied.' : 'Sharing images isn’t available here, so the card was saved as a PNG.');
+  try {
+    if (act === 'save') await saveImage(btn, made, fresh);
+    else await shareImage(btn, made, fresh);
+  } finally {
+    busy(btn, false);
   }
-  saveBlob(blob, name);
-  status(btn, `Card saved: ${name}`);
 }
 
-function showManualCopy(btn, text) {
+async function saveImage(btn, made, fresh) {
+  if (device === 'ios') {
+    const file = imageFile(made);
+    if (file && canShareFiles([file])) {
+      try {
+        await navigator.share({ files: [file] }); // image only, so the sheet offers "Save Image"
+        return status(btn, 'Done. If you chose “Save Image”, the card is in your Photos.');
+      } catch (e) {
+        if (e?.name === 'AbortError') return status(btn, '');
+        if (e?.name === 'NotAllowedError' && fresh) {
+          btn.focus();
+          return status(btn, 'The image is ready. Tap “Save image” again to open the save sheet.', 'ready');
+        }
+      }
+    }
+    return showHoldToSave(btn, made);
+  }
+  saveBlob(made.blob, made.name);
+  if (device === 'android') {
+    return status(btn, `Saved to Downloads as ${made.name}. It shows in Photos / Gallery under Downloads. “Share image” can also send it to another app.`);
+  }
+  status(btn, `Image saved: ${made.name}`);
+}
+
+async function shareImage(btn, made, fresh) {
+  const { spec } = made;
+  const text = `${spec.title}, from Nola Drift’s Daily Drift: ${spec.url}`;
+  const title = `${spec.title} · The Daily Drift`;
+  const file = imageFile(made);
+  try {
+    if (file && canShareFiles([file])) {
+      await navigator.share({ title, text, files: [file] });
+      return status(btn, 'Shared.');
+    }
+    if (navigator.share) { // can share, but not images: share the link
+      await navigator.share({ title, text: `${spec.title}, from Nola Drift’s Daily Drift`, url: spec.url });
+      return status(btn, 'Shared the link. “Save image” keeps the picture.');
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') return status(btn, '');
+    if (e?.name === 'NotAllowedError' && fresh) {
+      btn.focus();
+      return status(btn, 'The image is ready. Tap “Share image” again to open the share sheet.', 'ready');
+    }
+    // anything else: fall back to copying the link below
+  }
+  if (await copyText(spec.url)) return status(btn, 'Sharing isn’t available in this browser, so the link was copied. “Save image” keeps the picture.');
+  showManualCopy(btn, spec.url, 'Sharing isn’t available here. Select the link below and copy it:');
+}
+
+function showManualCopy(btn, text, msg = 'Copying isn’t allowed here. Select the text below and copy it:') {
   const box = btn.closest('article')?.querySelector('.share-status');
   if (!box) return;
-  box.textContent = '';
+  status(btn, '', 'hold');
   const label = document.createElement('label');
-  label.className = 'mono'; label.textContent = 'Copying isn’t allowed here. Select the text below and copy it:';
+  label.className = 'mono'; label.textContent = msg;
   const ta = document.createElement('textarea');
-  ta.className = 'share-field'; ta.readOnly = true; ta.rows = 5; ta.value = text;
+  ta.className = 'share-field'; ta.readOnly = true; ta.rows = text.includes('\n') ? 5 : 2; ta.value = text;
   label.append(ta); box.append(label); ta.focus(); ta.select();
 }
 

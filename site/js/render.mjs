@@ -57,14 +57,15 @@ const lookup = (ctx, key, id) => (ctx.index ||= indexEntries(ctx.data)).get(`${k
 // ── Small pieces ──
 const favBtn = (kind, id, on) => `<button class="mark js-only" type="button" data-fav="${kind}:${esc(id)}" aria-pressed="${on ? 'true' : 'false'}"><span aria-hidden="true">${on ? '★' : '☆'}</span> ${on ? 'Kept' : 'Keep'}</button>`;
 const noteBtn = (kind, id, has) => `<button class="mark js-only" type="button" data-note-toggle="${kind}:${esc(id)}" aria-expanded="false"><span aria-hidden="true">✎</span> ${has ? 'Your note' : 'Add a note'}</button>`;
-// Sharing: a card image (share or download) and the entry as text. Browser only.
-const shareBtns = (kind, id, title) => ['share', 'download', 'copy'].map((act) => {
-  const [icon, label, aria] = {
-    share: ['↗', 'Share card', `Share “${title}” as a card`],
-    download: ['⤓', 'Download card', `Download “${title}” as a card image`],
-    copy: ['❐', 'Copy entry', `Copy “${title}” as text`],
+// Sharing: the card image (save it, or share it) and the entry as text. Browser only.
+// "Save image" comes first and stands out a little, so it is easy to find on a phone.
+const shareBtns = (kind, id, title) => ['save', 'share', 'copy'].map((act) => {
+  const [icon, label, aria, cls] = {
+    save: ['⤓', 'Save image', `Save “${title}” as an image to your photos or downloads`, ' mark-save'],
+    share: ['↗', 'Share image', `Share “${title}” as an image`, ''],
+    copy: ['❐', 'Copy entry', `Copy “${title}” as text`, ''],
   }[act];
-  return `<button class="mark mark-share js-only" type="button" data-card="${act}" data-entry="${kind}:${esc(id)}" aria-label="${esc(aria)}"><span aria-hidden="true">${icon}</span> ${label}</button>`;
+  return `<button class="mark mark-share${cls} js-only" type="button" data-card="${act}" data-entry="${kind}:${esc(id)}" aria-label="${esc(aria)}"><span aria-hidden="true">${icon}</span> ${label}</button>`;
 }).join('');
 const shareStatus = '<p class="share-status mono js-only" role="status"></p>';
 const doneBtn = (id, on) => `<button class="mark mark-done js-only" type="button" data-done="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}"><span aria-hidden="true">${on ? '✓' : '○'}</span> ${on ? 'Tried it' : 'Mark as tried'}</button>`;

@@ -9,7 +9,7 @@ The old address, https://sammibabe666.github.io/the-daily-drift-tool/, forwards 
 - **The Daily Omen** — 999 original passages, each with a reflection and an invitation.
 - **The Daily Experiment** — 999 creative experiments for music, sound, writing, drawing and noticing, each with materials, a challenge and a discovery.
 
-It's a plain static website: no accounts, no tracking, no server. Every page is built ahead of time, so it still reads with JavaScript turned off. Every omen and experiment can be shared as an image card, downloaded as a PNG, or copied as text with its own link.
+It's a plain static website: no accounts, no tracking, no server. Every page is built ahead of time, so it still reads with JavaScript turned off. Every omen and experiment can be saved as an image to a phone's Photos / Gallery (or a computer's Downloads), shared as an image, or copied as text with its own link.
 
 ## Where things live
 
@@ -82,9 +82,14 @@ Stored only in the visitor's own browser (`localStorage`, key `daily-drift-v1`).
 
 Every omen and experiment has three buttons:
 
-- **Share card** — draws a 1080 × 1350 PNG of the entry and opens the phone's or computer's share sheet with the image and the entry's link (Web Share API with files). Where a browser can't share images, it saves the PNG and copies the link instead, and says so.
-- **Download card** — saves the PNG as `daily-drift-<omen|experiment>-<slug>-<YYYY-MM-DD>.png`.
+- **Save image** — draws the 1080 × 1350 PNG of the entry and saves it the most direct way the device allows:
+  - **iPhone / iPad (Safari, Chrome and others):** opens the iOS share sheet with just the image (Web Share API with a file, checked with `navigator.canShare()` first), where **Save Image** puts it in Photos. A website can't write to Photos by itself; the visitor's tap in that sheet does it. If the card took a moment to draw and Safari refuses the sheet (it only allows it during a tap), the page says the image is ready and the next tap opens it. Where the sheet can't take files, the card is shown on the page to press and hold (**Save to Photos**), with a PNG download link too.
+  - **Android:** a straight PNG download. It lands in Downloads, which Google Photos / Gallery shows under its Downloads folder. **Share image** offers the share sheet as well.
+  - **Computers:** an ordinary download at full size.
+- **Share image** — opens the share sheet with the image and the entry's link. Where a browser can share links but not images, it shares the link; where it can't share at all, it copies the link (or shows it to copy by hand) and says so.
 - **Copy entry** — copies the title, kind, date, every part of the entry and its permanent link (`/omen/<slug>/` or `/experiment/<slug>/`). If the clipboard is refused, the text is shown ready to select.
+- File names: `nola-drift-daily-<omen|experiment>-<slug>-<YYYY-MM-DD>.png`, ASCII letters, digits and hyphens only.
+- Cards are drawn ahead of time (when the buttons scroll into view, or a finger or cursor reaches them) so the sheet opens within the tap. While one image action runs, both image buttons on that entry wait, so repeated taps make one download or one sheet.
 
 The card is drawn in the browser from the entry on the page (its `<article>`), so it is always the entry being read, with the day it is shown for (a past day's page gives that day's date; an entry's own page gives the latest day it surfaced). No images are stored and nothing new is downloaded: it uses the site's own fonts, moth and theme sigils. `fitCard()` sizes the type to fit: the title steps down from 74px, the passage from 46px, the invitation/challenge is dropped before the passage gets small, and only something far longer than any current entry would be cut to an excerpt. All 1,998 entries fit whole (checked by `scripts/browser-test.mjs` with the real fonts). Entry numbers are deliberately not shown on the site, so they are not on the cards either.
 

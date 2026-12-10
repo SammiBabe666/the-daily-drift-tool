@@ -96,7 +96,7 @@ await t('keyboard: every control can be reached and used without a mouse', async
     seen.add(tag);
   }
   const all = [...seen].join('\n');
-  for (const want of ['Skip to the pages', 'SUMMARY', 'Keep', 'Mark as tried', 'Share card', 'Download card', 'Copy entry']) assert.ok(all.includes(want), `reached ${want}`);
+  for (const want of ['Skip to the pages', 'SUMMARY', 'Keep', 'Mark as tried', 'Save image', 'Share image', 'Copy entry']) assert.ok(all.includes(want), `reached ${want}`);
   await page.locator('.omen-reflection summary').focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.omen-reflection').evaluate((d) => d.open), true);
@@ -141,10 +141,24 @@ await t('a page built yesterday catches up to today in the browser', async () =>
   await ctx.close();
 });
 
-// ── Share cards ──
+// ── Share cards: Save image, Share image ──
 const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), png: buf.slice(1, 4).toString() === 'PNG' });
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+const phone = (ua) => ({ userAgent: ua, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, acceptDownloads: true });
+// A share sheet stand-in that records what it was given (and can fail like Safari does).
+const fakeShare = () => {
+  window.__shares = [];
+  navigator.canShare = (d) => !!(d && d.files && d.files.length && d.files.every((f) => f.type === 'image/png'));
+  navigator.share = async (d) => {
+    if (window.__shareFails) { const e = new Error('x'); e.name = window.__shareFails; window.__shareFails = null; throw e; }
+    const f = d.files?.[0];
+    window.__shares.push({ keys: Object.keys(d).sort(), name: f?.name, type: f?.type, size: f?.size, text: d.text, url: d.url, bytes: f ? Array.from(new Uint8Array(await f.arrayBuffer())) : null });
+  };
+};
+const noShare = () => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; };
 
-await t('download card: the omen and the experiment each become a 1080×1350 PNG named after the entry and day', async () => {
+await t('desktop: Save image downloads each card as a full-size 1080×1350 PNG named after the entry and day', async () => {
   const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const errs = errorsOf(page);
@@ -154,13 +168,14 @@ await t('download card: the omen and the experiment each become a 1080×1350 PNG
   for (const kind of ['omen', 'experiment']) {
     const art = page.locator(`article[data-kind="${kind}"]`);
     const id = await art.getAttribute('data-id');
-    const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="download"]').click()]);
-    assert.equal(dl.suggestedFilename(), `daily-drift-${kind}-${id}-${day}.png`);
+    assert.equal((await art.locator('[data-card]').allTextContents()).map((s) => s.replace(/^\W+/, '').trim()).join(' | '), 'Save image | Share image | Copy entry');
+    const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="save"]').click()]);
+    assert.equal(dl.suggestedFilename(), `nola-drift-daily-${kind}-${id}-${day}.png`);
     const file = `${SHOTS}/card-${kind}.png`;
     await dl.saveAs(file);
     const size = pngSize(readFileSync(file));
     assert.ok(size.png && size.w === 1080 && size.h === 1350, JSON.stringify(size));
-    assert.match(await art.locator('.share-status').textContent(), /Card saved/);
+    assert.match(await art.locator('.share-status').textContent(), /Image saved/);
   }
   assert.deepEqual(errs.filter((e) => !/favicon/i.test(e)), []);
   await ctx.close();
@@ -173,49 +188,156 @@ await t('a past day’s card shows that day’s entry and date, not today’s', 
   await page.waitForSelector('#drift.is-live');
   const art = page.locator('article[data-kind="omen"]');
   const id = await art.getAttribute('data-id');
-  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="download"]').click()]);
-  assert.equal(dl.suggestedFilename(), `daily-drift-omen-${id}-2026-12-06.png`);
+  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="save"]').click()]);
+  assert.equal(dl.suggestedFilename(), `nola-drift-daily-omen-${id}-2026-12-06.png`);
   const spec = await page.evaluate(async () => { const c = await import(document.querySelector('script[type=module]').src.replace(/app\.mjs.*/, 'card.mjs')); return c.readEntry(document.querySelector('article[data-kind=omen]'), 'https://daily.noladrift.com'); });
   assert.equal(spec.dateText, 'Sunday, December 6, 2026');
   assert.equal(spec.url, `https://daily.noladrift.com/omen/${id}/`);
   await ctx.close();
 });
 
-await t('share card: uses the native share sheet with the image and the entry’s link when the browser can share files', async () => {
+await t('iPhone: Save image opens the share sheet with only the PNG (so “Save Image” is offered), no download', async () => {
+  const ctx = await browser.newContext(phone(IPHONE));
+  const page = await ctx.newPage();
+  await page.addInitScript(fakeShare);
+  let downloads = 0; page.on('download', () => downloads++);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="omen"]');
+  const id = await art.getAttribute('data-id');
+  await art.locator('[data-card="save"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}/iphone-buttons.png` });
+  await art.locator('[data-card="save"]').tap();
+  await page.waitForFunction(() => window.__shares.length === 1);
+  const s = (await page.evaluate(() => window.__shares))[0];
+  assert.deepEqual(s.keys, ['files']);
+  assert.equal(s.type, 'image/png');
+  assert.ok(s.name.startsWith(`nola-drift-daily-omen-${id}-`));
+  const buf = Buffer.from(s.bytes);
+  const size = pngSize(buf);
+  assert.ok(size.png && size.w === 1080 && size.h === 1350, JSON.stringify(size));
+  writeFileSync(`${SHOTS}/iphone-saved.png`, buf);
+  await page.waitForFunction(() => /Photos/.test(document.querySelector('article[data-kind=omen] .share-status').textContent));
+  assert.equal(downloads, 0);
+  // Cancelling the sheet says nothing and saves nothing.
+  await page.evaluate(() => { window.__shareFails = 'AbortError'; });
+  await art.locator('[data-card="save"]').tap();
+  await page.waitForFunction(() => document.querySelector('article[data-kind=omen] .share-status').textContent === '');
+  assert.equal(downloads, 0);
+  await ctx.close();
+});
+
+await t('iPhone: if Safari refuses the sheet because the image took a moment, a second tap opens it', async () => {
+  const ctx = await browser.newContext(phone(IPHONE));
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.IntersectionObserver = undefined; }); // no early drawing
+  await page.addInitScript(fakeShare);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  await page.evaluate(() => { window.__shareFails = 'NotAllowedError'; });
+  const btn = page.locator('article[data-kind="experiment"] [data-card="save"]');
+  await btn.evaluate((b) => b.click()); // a click with no hover/touch first, so the card is drawn only now
+  await page.waitForFunction(() => /Tap “Save image” again/.test(document.querySelector('article[data-kind=experiment] .share-status').textContent));
+  await btn.tap();
+  await page.waitForFunction(() => window.__shares.length === 1);
+  await ctx.close();
+});
+
+await t('iPhone without file sharing: the card is shown to press and hold, with a PNG download link', async () => {
+  const ctx = await browser.newContext(phone(IPHONE));
+  const page = await ctx.newPage();
+  await page.addInitScript(noShare);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="omen"]');
+  await art.locator('[data-card="save"]').tap();
+  const img = art.locator('.share-hold img');
+  await img.waitFor();
+  assert.match(await art.locator('.share-hold figcaption').textContent(), /Press and hold.*Save to Photos/);
+  assert.deepEqual(await img.evaluate((i) => [i.naturalWidth, i.naturalHeight]), [1080, 1350]);
+  assert.match(await art.locator('.share-hold a').getAttribute('download'), /^nola-drift-daily-omen-.+\.png$/);
+  await page.waitForTimeout(400);
+  await art.screenshot({ path: `${SHOTS}/iphone-hold-to-save.png` });
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(over <= 1, `overflows by ${over}px`);
+  await ctx.close();
+});
+
+await t('Android: Save image downloads the PNG straight away and says where to find it', async () => {
+  const ctx = await browser.newContext(phone(ANDROID));
+  const page = await ctx.newPage();
+  await page.addInitScript(fakeShare);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="experiment"]');
+  const id = await art.getAttribute('data-id');
+  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="save"]').tap()]);
+  assert.ok(dl.suggestedFilename().startsWith(`nola-drift-daily-experiment-${id}-`));
+  const file = `${SHOTS}/android-saved.png`;
+  await dl.saveAs(file);
+  const size = pngSize(readFileSync(file));
+  assert.ok(size.png && size.w === 1080 && size.h === 1350);
+  assert.match(await art.locator('.share-status').textContent(), /Downloads.*Gallery/);
+  assert.equal(await page.evaluate(() => window.__shares.length), 0);
+  await ctx.close();
+});
+
+await t('repeated taps: five quick taps on Save image make one download', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const page = await ctx.newPage();
+  let downloads = 0; page.on('download', () => downloads++);
+  await page.goto(URL0 + '/');
+  await page.waitForSelector('#drift.is-live');
+  await page.locator('article[data-kind="omen"] [data-card="save"]').evaluate((b) => { for (let i = 0; i < 5; i++) b.click(); });
+  await page.waitForTimeout(2500);
+  assert.equal(downloads, 1);
+  await ctx.close();
+});
+
+await t('Share image: the share sheet gets the PNG and the entry’s link', async () => {
   const page = await browser.newPage();
-  await page.addInitScript(() => {
-    window.__shared = null;
-    navigator.canShare = (d) => !!(d && d.files && d.files.length);
-    navigator.share = async (d) => { window.__shared = { name: d.files[0].name, type: d.files[0].type, size: d.files[0].size, text: d.text, title: d.title }; };
-  });
+  await page.addInitScript(fakeShare);
   await page.goto(URL0 + '/');
   await page.waitForSelector('#drift.is-live');
   const art = page.locator('article[data-kind="experiment"]');
   const id = await art.getAttribute('data-id');
   await art.locator('[data-card="share"]').click();
-  await page.waitForFunction(() => window.__shared);
-  const s = await page.evaluate(() => window.__shared);
+  await page.waitForFunction(() => window.__shares.length);
+  const s = (await page.evaluate(() => window.__shares))[0];
   assert.equal(s.type, 'image/png');
   assert.ok(s.size > 20000);
-  assert.ok(s.name.startsWith(`daily-drift-experiment-${id}-`));
+  assert.ok(s.name.startsWith(`nola-drift-daily-experiment-${id}-`));
   assert.ok(s.text.includes(`/experiment/${id}/`));
   assert.match(await art.locator('.share-status').textContent(), /Shared/);
   await page.close();
 });
 
-await t('share card falls back to saving the PNG (and copying the link) where image sharing isn’t available', async () => {
+await t('Share image without any sharing: copies the link (no surprise download)', async () => {
   const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; });
+  await page.addInitScript(noShare);
+  let downloads = 0; page.on('download', () => downloads++);
   await page.goto(URL0 + '/');
   await page.waitForSelector('#drift.is-live');
   const art = page.locator('article[data-kind="omen"]');
   const id = await art.getAttribute('data-id');
-  const [dl] = await Promise.all([page.waitForEvent('download'), art.locator('[data-card="share"]').click()]);
-  assert.ok(dl.suggestedFilename().includes(id));
-  await page.waitForFunction(() => /saved as a PNG/.test(document.querySelector('article[data-kind=omen] .share-status').textContent));
+  await art.locator('[data-card="share"]').click();
+  await page.waitForFunction(() => /link was copied/.test(document.querySelector('article[data-kind=omen] .share-status').textContent));
   assert.ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith(`/omen/${id}/`));
-  // a cancelled share sheet says nothing and saves nothing
+  assert.equal(downloads, 0);
+  await ctx.close();
+});
+
+await t('slow fonts: the image still arrives, with a “still preparing” note while it waits', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.IntersectionObserver = undefined; });
+  await page.route(/\.woff$/, async (r) => { await new Promise((res) => setTimeout(res, 3500)); r.continue(); });
+  await page.goto(URL0 + '/', { waitUntil: 'commit' });
+  await page.waitForSelector('#drift.is-live');
+  const art = page.locator('article[data-kind="omen"]');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), art.locator('[data-card="save"]').evaluate((b) => b.click())]);
+  assert.ok(dl.suggestedFilename().endsWith('.png'));
   await ctx.close();
 });
 
