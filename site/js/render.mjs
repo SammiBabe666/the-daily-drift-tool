@@ -17,6 +17,7 @@ import {
   parseISO, appearances, isRevealed, firstStart, datesBetween, SITE_TZ_LABEL,
 } from './core.mjs';
 import { THEMES, NEEDS } from './taxonomy.mjs';
+import { SPREAD, DISCLAIMER } from './tarot.mjs';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -81,7 +82,7 @@ export function omenCard(o, ctx, { level = 2, compact = false, link = false, dat
   const h = `h${level}`, h2 = `h${level + 1}`;
   const fav = st.fav?.[`omen:${o.id}`], note = st.notes?.[`omen:${o.id}`];
   const title = link ? `<a href="${esc(ctx.href({ name: 'omen', id: o.id }))}">${esc(o.title)}</a>` : esc(o.title);
-  return `<article class="omen${compact ? ' omen-compact' : ''}" style="--accent:${t.accent}" data-kind="omen" data-id="${esc(o.id)}"${date ? ` data-date="${esc(date)}"` : ''}>
+  return `<article class="omen${compact ? ' omen-compact' : ''}" style="--accent:${t.accent}" data-kind="omen" data-id="${esc(o.id)}"${date ? ` data-date="${esc(date)}"` : ''} data-theme="${esc(o.theme)}">
   <div class="omen-face">
     <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span><span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
     <p class="omen-theme mono">${esc(t.label)}</p>
@@ -113,7 +114,7 @@ export function expCard(e, ctx, { level = 2, compact = false, link = false, date
   const dots = { Gentle: 1, Curious: 2, Deep: 3 }[e.difficulty] || 1;
   const fav = st.fav?.[`experiment:${e.id}`], done = st.done?.[e.id], note = st.notes?.[`experiment:${e.id}`];
   const title = link ? `<a href="${esc(ctx.href({ name: 'experiment', id: e.id }))}">${esc(e.title)}</a>` : esc(e.title);
-  return `<article class="exp${compact ? ' exp-compact' : ''}${done ? ' is-done' : ''}" data-kind="experiment" data-id="${esc(e.id)}"${date ? ` data-date="${esc(date)}"` : ''}>
+  return `<article class="exp${compact ? ' exp-compact' : ''}${done ? ' is-done' : ''}" data-kind="experiment" data-id="${esc(e.id)}"${date ? ` data-date="${esc(date)}"` : ''} data-category="${esc(e.category)}" data-difficulty="${esc(e.difficulty)}">
   <header class="exp-head">
     <p class="exp-cat mono">${esc(e.category)}</p>
     <${h} class="exp-title">${title}</${h}>
@@ -161,14 +162,83 @@ export function dayView(date, ctx) {
   const o = so === 'before' ? null : entryFor(omens, date);
   const e = se === 'before' ? null : entryFor(experiments, date);
   return `${dateline(date, ctx)}
+${o && e ? ritual(isToday) : ''}
 <div class="pair">
-  <section class="pane pane-omen" aria-labelledby="k-omen"><h2 class="kicker mono" id="k-omen">${isToday ? 'Today’s omen' : 'The omen'}</h2>
+  <section class="pane pane-omen" id="step-omen" aria-labelledby="k-omen"><h2 class="kicker mono" id="k-omen">${isToday ? 'Today’s omen' : 'The omen'}</h2>
     ${o ? omenCard(o, ctx, { level: 3, link: true, date: toISO(date) }) : '<p class="note">No omen yet on this day.</p>'}</section>
   ${o && e ? thread(o, e) : ''}
-  <section class="pane pane-exp" aria-labelledby="k-exp"><h2 class="kicker mono" id="k-exp">${isToday ? 'Today’s experiment' : 'The experiment'}</h2>
+  <section class="pane pane-exp" id="step-experiment" aria-labelledby="k-exp"><h2 class="kicker mono" id="k-exp">${isToday ? 'Today’s experiment' : 'The experiment'}</h2>
     ${e ? expCard(e, ctx, { level: 3, link: true, date: toISO(date) }) : '<p class="note">No experiment yet on this day.</p>'}</section>
 </div>
+${o && e ? tarotPane(date, isToday, ctx) + oraclePane(date, isToday) : ''}
 ${dayNav(date, ctx)}`;
+}
+
+// ── The ritual: four steps through a day ──
+function ritual(isToday) {
+  const steps = [
+    ['omen', '#step-omen', 'first', 'receive the omen', ''],
+    ['experiment', '#step-experiment', 'second', 'try the experiment', ''],
+    ['tarot', '#tarot', 'third', 'consult the tarot', ' js-only'],
+    ['oracle', '#oracle', 'fourth', 'gather the threefold oracle', ' js-only'],
+  ];
+  return `<ol class="ritual" aria-label="${isToday ? 'Today’s ritual' : 'The ritual of this day'}">${steps.map(([k, h, n, l, c]) => `<li class="ritual-step${c}" data-step="${k}"><a href="${h}"><span class="rs-n mono">${n}</span><span class="rs-l">${l}</span></a></li>`).join('')}</ol>`;
+}
+
+// ── The Daily Tarot (drawn in the browser; the built page holds the frame) ──
+export function tarotPane(date, isToday, ctx) {
+  return `<section class="pane pane-tarot" id="tarot" aria-labelledby="k-tarot" data-tarot data-date="${toISO(date)}" data-today="${isToday ? '1' : '0'}">
+  <h2 class="kicker mono" id="k-tarot">${isToday ? 'Today’s tarot' : 'The tarot'}</h2>
+  <p class="tarot-sub">Three cards. Three reflections. One moment in the Drift.</p>
+  <div class="tarot-body js-only" data-tarot-body><p class="note">Shuffling the deck…</p></div>
+  <p class="note nojs-only">The tarot is shuffled in your own browser, so it needs JavaScript. The omen and the experiment above are complete without it.</p>
+  <p class="tarot-disclaimer">${esc(DISCLAIMER)}</p>
+  <p class="tarot-credit mono">cards and meanings from <a href="https://noladrift.com/tarot/">the tarot room</a> · the tarot oracle by nola drift, after a. e. waite (1910) · art by pamela colman smith (1909), public domain</p>
+</section>`;
+}
+
+export function oraclePane(date, isToday) {
+  return `<section class="pane pane-oracle js-only" id="oracle" aria-labelledby="k-oracle" data-oracle-pane data-date="${toISO(date)}">
+  <h2 class="kicker mono" id="k-oracle">The Threefold Oracle</h2>
+  <p class="oracle-lede">The omen gives you something to consider. The experiment gives you something to do. The tarot gives you something to contemplate. <em>The Threefold Oracle brings them together.</em></p>
+  <p class="oracle-act"><button class="btn btn-oracle" type="button" data-oracle-make disabled>Create my Threefold Oracle Card</button></p>
+  <p class="oracle-status mono" role="status" data-oracle-status>${isToday ? 'Turn the three cards first; the oracle gathers once all three are read.' : 'Looking for the reading you drew on this day…'}</p>
+</section>`;
+}
+
+// The three cards of a reading, face down until turned. cards come from tarot.mjs readCards().
+export function tarotSpread(cards, { turned = false, whole = '', key = '', kept = false, imgBase = '/tarot/cards/', canTurn = true } = {}) {
+  return `<div class="tarot-inner${turned ? ' is-turned' : ''}">
+<ol class="tspread">${cards.map((c, k) => `<li class="tcard" style="--i:${k}">
+  <p class="tpos mono"><span class="tnum">card ${c.pos.numeral.toLowerCase()}</span> ${esc(c.pos.label.toLowerCase())}</p>
+  <p class="tq">${esc(c.pos.question)}</p>
+  <div class="tflip${c.rev ? ' is-rev' : ''}"><div class="tinner"><span class="tface tback" aria-hidden="true"><svg viewBox="0 0 120 80" aria-hidden="true" focusable="false"><use href="#moth"/></svg></span><span class="tface tfront"><img src="${esc(imgBase + c.slug)}.webp" alt="${esc(c.name)}${c.rev ? ', reversed' : ''}" width="300" height="513" decoding="async" data-tarot-img data-name="${esc(c.name)}"></span></div></div>
+  <div class="tread">
+    <h3 class="tname">${esc(c.name)} <span class="mono">${c.rev ? 'reversed' : 'upright'}</span></h3>
+    <p class="tword mono">${esc(c.word)} · ${esc(c.keywords)}</p>
+    <p class="tglance">${esc(c.glance)}</p>
+    <p class="tbody"><span class="mono">${esc(c.lead.toLowerCase())}</span> ${esc(c.body)}</p>
+    <details class="tmore"><summary><span class="mono">the card’s meaning</span><span class="sum-hint" aria-hidden="true"></span></summary>
+      <p>${esc(c.meaning)}</p><p class="small">${esc(c.explain)} ${esc(c.symbol)}</p><p class="small"><strong>${esc(c.face.label)}:</strong> ${esc(c.face.text)}</p></details>
+    <p class="task">${esc(c.ask)}</p>
+  </div>
+</li>`).join('')}</ol>
+${!turned && canTurn ? '<p class="tturn"><button class="btn" type="button" data-tarot-turn>Turn the three cards</button></p>' : ''}
+<div class="twhole"><h3 class="mono">the whole reading</h3><p>${esc(whole)}</p></div>
+${key ? `<div class="marks tkeep">${favBtn('reading', key, kept)}</div>` : ''}
+</div>`;
+}
+
+// A visitor's past readings (archive and Kept). rows: [{ key, drift, cards, gathered, kept }]
+export function readingRows(rows, ctx, empty) {
+  if (!rows.length) return `<li class="note">${esc(empty)}</li>`;
+  return rows.map((r) => {
+    const d = parseISO(r.drift);
+    const route = d && sameDay(d, ctx.today) ? { name: 'today' } : { name: 'day', date: r.drift };
+    return `<li class="reading-row"><a class="adate mono" href="${esc(ctx.href(route))}#tarot">${esc(d ? formatShort(d) : r.drift)}</a>
+<span class="rcards">${r.cards.map((c) => `${esc(c.name)}${c.rev ? ' <span class="mono">reversed</span>' : ''}`).join('<span class="rsep" aria-hidden="true"> · </span>')}</span>
+<span class="ractions">${r.kept ? '<span class="mono">★ kept</span>' : ''}${r.gathered ? '<span class="mono">✦ gathered</span>' : ''}<button class="text-link" type="button" data-oracle-recreate="${esc(r.key)}">${r.gathered ? 'make the card again' : 'make the oracle card'}</button></span></li>`;
+  }).join('');
 }
 
 function dateline(date, ctx) {
@@ -240,6 +310,8 @@ export function archiveView(ctx) {
   </form>
   <ol class="results" data-results></ol>
 </div>
+<section class="readings js-only" aria-labelledby="h-readings"><h2 class="mono archive-h" id="h-readings">your threefold readings · on this device</h2>
+<ol class="reading-list" data-readings="all"><li class="note">Gathering your readings…</li></ol></section>
 <div class="archive-list" data-archive-list>
 <h2 class="mono archive-h">every day so far</h2>
 ${[...months].map(([m, ds]) => `<section class="amonth" aria-label="${esc(m)}"><h3 class="mono">${esc(m)}</h3><ol class="alist">${ds.map(row).join('')}</ol></section>`).join('')}
@@ -271,6 +343,8 @@ ${block('omens you kept', favO, 'Press ☆ Keep on an omen to set it aside here.
 ${block('experiments you kept', favE, 'Press ☆ Keep on an experiment to set it aside here.')}
 ${block('experiments you tried', done, 'Nothing marked as tried yet. There is no hurry.')}
 ${block('your notes', notes, 'Notes you write beside an omen or experiment will gather here.')}
+<section class="saved-sec"><h2 class="mono">tarot readings you kept</h2><ol class="reading-list" data-readings="kept"><li class="note">Gathering your readings…</li></ol></section>
+<section class="saved-sec"><h2 class="mono">threefold oracles you gathered</h2><ol class="reading-list" data-readings="gathered"><li class="note">Gathering your readings…</li></ol></section>
 <p class="saved-tools"><button class="btn btn-ghost" type="button" data-export>Save a copy of my notes</button> <button class="text-link" type="button" data-import>bring notes back in</button><input type="file" accept="application/json" data-import-file hidden></p>
 </div>`;
 }
@@ -281,7 +355,8 @@ export function aboutView(ctx) {
 <p class="lede">Two collections. One daily ritual. A thousand different ways to drift.</p>
 <p>Every day the Drift opens to one omen and one experiment. The omen is a passage to sit with: a reflection, and an invitation. The experiment is something to try with your hands, your ears, a pencil, or nothing at all. Some days they rhyme; some days they argue.</p>
 <p>All ${total.toLocaleString('en-US')} pages were written in advance and are kept in order. A new pair surfaces at midnight, ${esc(SITE_TZ_LABEL)}, the same for everyone, wherever they are. Each collection turns through every one of its pages before any page returns, and the two turn independently. Past days stay open in the <a href="${esc(ctx.href({ name: 'archive' }))}">archive</a>; days that have not arrived stay sealed.</p>
-<p>Your kept pages, tried experiments and notes stay in your own browser: there are no accounts and nothing is sent anywhere. Use <a href="${esc(ctx.href({ name: 'saved' }))}">Kept</a> to save a copy of your notes to a file and bring them into another browser.</p>
+<p>Beside them lies the Daily Tarot: three cards drawn just for you from the full deck of the <a href="https://noladrift.com/tarot/">Tarot Room</a>, read as <em>the atmosphere</em>, <em>the hidden tension</em> and <em>the way through</em>. Your three are drawn once on your own calendar day and stay the same until your next midnight. A tarot reading is a mirror for reflection, not a prediction. When all three are read, you can gather the omen, the experiment and the cards into one keepsake, the Threefold Oracle card, and save it to your phone’s photos or your computer.</p>
+<p>Your kept pages, tarot readings, tried experiments and notes stay in your own browser: there are no accounts and nothing is sent anywhere. Use <a href="${esc(ctx.href({ name: 'saved' }))}">Kept</a> to save a copy of your notes to a file and bring them into another browser.</p>
 <p class="mono">nola drift · the low way · haunted comfort</p>
 </div>`;
 }
@@ -318,7 +393,7 @@ export function pageTitle(r, ctx) {
 
 export function heading(r, ctx) {
   const map = {
-    today: ['the daily drift', 'One omen. One experiment.'],
+    today: ['the daily drift', 'One omen. One experiment. Three cards.'],
     day: ['the daily drift · a past day', formatShort(parseISO(r.date || '2026-12-05') || ctx.today)],
     omen: ['the daily omen', ''],
     experiment: ['the daily experiment', ''],

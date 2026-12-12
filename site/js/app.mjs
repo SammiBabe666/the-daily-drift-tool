@@ -10,13 +10,14 @@ import { parseISO, toISO, sameDay, siteToday, msUntilZonedMidnight, dayNumber, a
 import { esc, page, pageTitle, parseRoute, routePath, indexEntries } from './render.mjs';
 import { THEMES } from './taxonomy.mjs';
 import { readEntry, drawCard, entryText, cardFileName } from './card.mjs';
+import { setupRitual } from './ritual.mjs';
 
 const main = document.getElementById('drift');
 const base = (main && main.dataset.base) || '';
 
 // ── Saved marks: only in this browser ──
 const KEY = 'daily-drift-v1';
-const blank = () => ({ fav: {}, done: {}, notes: {} });
+const blank = () => ({ fav: {}, done: {}, notes: {}, readings: {} });
 function readState() {
   try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? { ...blank(), ...s } : blank(); } catch { return blank(); }
 }
@@ -77,7 +78,7 @@ function note(msg, kind = 'note') {
 
 // Bring a page built ahead of time in line with this visitor's marks.
 function applyState() {
-  main.querySelectorAll('[data-fav]').forEach((b) => setPressed(b, !!state.fav[b.dataset.fav], '★ Kept', '☆ Keep'));
+  main.querySelectorAll('[data-fav]').forEach((b) => setPressed(b, !!state.fav[b.dataset.fav], '★ Kept', b.dataset.fav.startsWith('reading:') ? '☆ Keep this reading' : '☆ Keep'));
   main.querySelectorAll('[data-done]').forEach((b) => {
     const on = !!state.done[b.dataset.done];
     setPressed(b, on, '✓ Tried it', '○ Mark as tried');
@@ -106,6 +107,7 @@ function enhance(route) {
   tick();
   if (route.name === 'archive') archive();
   watchCards();
+  ritual?.enhance(route).catch((e) => console.warn('daily drift tarot:', e));
 }
 
 // ── Clicks (one listener for everything) ──
@@ -132,7 +134,7 @@ document.addEventListener('click', async (ev) => {
     try { await loadData(); } catch { return flash(t, 'Could not reach the collection just now.'); }
     const pick = randomEntry(t.dataset.random);
     if (pick) go(pick);
-  } else if (t.dataset.export) {
+  } else if (t.hasAttribute('data-export')) {
     const blob = new Blob([JSON.stringify({ app: 'the-daily-drift', saved: toISO(siteToday()), ...state }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `daily-drift-kept-${toISO(siteToday())}.json`;
@@ -147,7 +149,7 @@ main && main.addEventListener('change', async (ev) => {
   if (!f || !f.files[0]) return;
   try {
     const j = JSON.parse(await f.files[0].text());
-    for (const k of ['fav', 'done', 'notes']) Object.assign(state[k], j[k] || {});
+    for (const k of ['fav', 'done', 'notes', 'readings']) Object.assign(state[k] ||= {}, j[k] || {});
     saveState();
     await loadData(); draw(currentRoute());
     note('Your notes and marks were brought in.');
@@ -499,6 +501,16 @@ async function archive() {
   run();
 }
 
+// ── The Daily Tarot and the Threefold Oracle (ritual.mjs) ──
+let ritual = null;
+try {
+  if (main) ritual = setupRitual({
+    main, base, href, device, saveBlob, flash, loadData,
+    state: () => state, save: saveState, applyState,
+    siteUrl, today: () => siteToday(), ctx: () => ctxFor(),
+  });
+} catch (err) { console.warn('daily drift tarot:', err); }
+
 // ── Start ──
 async function boot() {
   if (!main) return;
@@ -532,6 +544,7 @@ let turning = false;
 async function keepDay() {
   if (!main || turning) return;
   tick();
+  ritual?.tick();
   const shown = parseISO(main.dataset.day), today = siteToday();
   if (shown && sameDay(shown, today)) return;
   const route = currentRoute();
@@ -557,4 +570,4 @@ if (main) {
 }
 
 // Keep the marks in step if another tab changes them.
-window.addEventListener('storage', (e) => { if (e.key === KEY) { state = readState(); applyState(); } });
+window.addEventListener('storage', (e) => { if (e.key === KEY) { state = readState(); applyState(); ritual?.refresh(); } });

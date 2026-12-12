@@ -92,6 +92,14 @@ for (const key of ['omens', 'experiments']) if (json[key].entries.length !== dat
 for (const f of ['sw.js', 'manifest.webmanifest', 'download']) if (existsSync(join(OUT, f))) err(`${f}: the site is web-only, this should not be published`);
 for (const f of pages) if (/serviceWorker|rel="manifest"/.test(readFileSync(f, 'utf8'))) err(`${rel(f)}: still refers to offline features`);
 
+// The Daily Tarot's deck (mirrored from the Tarot Room): all 78 cards and their art.
+try {
+  const deck = JSON.parse(readFileSync(join(OUT, 'tarot/tarot.json'), 'utf8'));
+  if (deck.cards?.length !== 78) err(`tarot/tarot.json: ${deck.cards?.length} cards, expected 78`);
+  for (const c of deck.cards || []) if (!existsSync(join(OUT, 'tarot/cards', c.slug + '.webp'))) err(`tarot/cards/${c.slug}.webp is missing`);
+} catch { err('tarot/tarot.json is missing or unreadable'); }
+if (!/data-tarot /.test(home) || !/id="oracle"/.test(home)) err('index.html: the tarot and oracle sections are missing');
+
 console.log(`${pages.length} pages, ${files.length} files checked`);
 console.log(errors ? `✗ ${errors} problem(s)` : '✓ the built site is sound');
 process.exit(errors ? 1 : 0);

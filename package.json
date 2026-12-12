@@ -11,7 +11,9 @@
     "audit": "node scripts/audit.mjs",
     "test-dates": "node scripts/test-dates.mjs",
     "check": "node scripts/check-site.mjs",
+    "test-tarot": "node scripts/test-tarot.mjs",
+    "sync-tarot": "node scripts/sync-tarot.mjs",
     "preview": "node src/build.mjs && cd dist && python3 -m http.server 8080",
-    "test": "node scripts/validate.mjs && node scripts/test-dates.mjs && node src/build.mjs && node scripts/check-site.mjs"
+    "test": "node scripts/validate.mjs && node scripts/test-dates.mjs && node scripts/test-tarot.mjs && node src/build.mjs && node scripts/check-site.mjs"
   }
 }

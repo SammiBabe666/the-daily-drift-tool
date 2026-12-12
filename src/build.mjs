@@ -86,7 +86,7 @@ function describe(r) {
   if (r.name === 'omen') return cut(find('omens', r.id)?.omen || '');
   if (r.name === 'experiment') return cut(find('experiments', r.id)?.experiment || '');
   return {
-    today: 'One omen and one creative experiment every day from Nola Drift: a passage to sit with, and something to try with your hands, ears or imagination.',
+    today: 'One omen, one creative experiment and your own three-card tarot reading every day from Nola Drift, gathered into a Threefold Oracle card to keep.',
     day: `The omen and the experiment from ${r.date} in Nola Drift’s Daily Drift.`,
     archive: 'Every omen and experiment that has surfaced in the Daily Drift so far: a calendar, search and random rediscovery.',
     saved: 'The omens and experiments you kept, tried and wrote beside, saved only in your own browser.',
@@ -138,7 +138,7 @@ ${footer}
 export function build() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  for (const d of ['css', 'fonts', 'js']) cpSync(join(ROOT, 'site', d), join(OUT, d), { recursive: true });
+  for (const d of ['css', 'fonts', 'js', 'tarot']) cpSync(join(ROOT, 'site', d), join(OUT, d), { recursive: true });
   write('CNAME', 'daily.noladrift.com\n'); // the custom domain (also set in Settings → Pages)
   for (const f of ['favicon.png', 'apple-touch-icon.png', 'og.jpg']) if (existsSync(join(ROOT, 'site', f))) cpSync(join(ROOT, 'site', f), join(OUT, f));
 

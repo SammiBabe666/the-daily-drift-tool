@@ -47,6 +47,12 @@ jobs:
       - name: Validate both collections
         if: steps.due.outputs.publish == 'true'
         run: node scripts/validate.mjs
+      - name: Mirror the Tarot Room's deck from noladrift.com (keeps the saved copy if it can't be reached)
+        if: steps.due.outputs.publish == 'true'
+        run: node scripts/sync-tarot.mjs https://noladrift.com --soft
+      - name: Daily Tarot and Threefold Oracle checks
+        if: steps.due.outputs.publish == 'true'
+        run: node scripts/test-tarot.mjs
       - name: Date and rotation tests (several time zones)
         if: steps.due.outputs.publish == 'true'
         run: |

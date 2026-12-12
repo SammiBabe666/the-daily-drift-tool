@@ -164,7 +164,7 @@ export function readEntry(article, siteUrl = location.origin) {
 }
 
 // A page <svg> as a self-contained image (its <use> references filled in).
-function standaloneSvg(svg, color) {
+export function standaloneSvg(svg, color) {
   if (!svg) return null;
   const c = svg.cloneNode(true);
   c.querySelectorAll('use').forEach((u) => {
@@ -205,13 +205,13 @@ export const cardFileName = (spec) => ['nola-drift-daily', fileSlug(spec.kind), 
 
 const cssFont = ({ family, size, style }) => `${style === 'italic' ? 'italic ' : ''}${size}px ${FONT[family]}`;
 
-async function fontsReady() {
+export async function fontsReady() {
   if (!document.fonts?.load) return;
   const want = ['74px "IM Fell"', 'italic 40px "IM Fell"', '48px "Grenze Gotisch"'];
   await Promise.race([Promise.all(want.map((f) => document.fonts.load(f).catch(() => null))), new Promise((r) => setTimeout(r, 3000))]);
 }
 
-function loadSvg(svg) {
+export function loadSvg(svg) {
   if (!svg) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -221,7 +221,7 @@ function loadSvg(svg) {
   });
 }
 
-function spaced(ctx, text, x, y, spacing) {
+export function spaced(ctx, text, x, y, spacing) {
   // Letter-spaced small caps line, centred on x.
   if ('letterSpacing' in ctx) { ctx.letterSpacing = `${spacing}px`; ctx.fillText(text, x + spacing / 2, y); ctx.letterSpacing = '0px'; return; }
   const chars = [...text], widths = chars.map((c) => ctx.measureText(c).width);
