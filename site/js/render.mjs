@@ -244,7 +244,7 @@ export function readingRows(rows, ctx, empty) {
 function dateline(date, ctx) {
   const isToday = sameDay(date, ctx.today);
   return `<div class="dateline"><p><span class="mono">${esc(formatDate(date))}</span> ${isToday ? '<span class="badge">today</span>' : '<span class="badge badge-past">from the archive</span>'}</p>
-${isToday ? `<p class="next mono">new pages surface at midnight, ${esc(SITE_TZ_LABEL)}<span class="js-only"> · in <span data-countdown></span></span></p>` : ''}</div>`;
+${isToday ? `<p class="next mono">new pages surface at midnight, ${esc(SITE_TZ_LABEL)}<span class="js-only"> · in <span data-countdown></span></span></p><p class="yourday mono" data-yourday hidden></p>` : ''}</div>`;
 }
 
 export function dayNav(date, ctx) {

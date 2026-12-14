@@ -6,7 +6,7 @@
 // and catches up if the page was built on an earlier day.
 // If any of it fails, the page that was built stays readable.
 // ─────────────────────────────────────────────────────────────
-import { parseISO, toISO, sameDay, siteToday, msUntilZonedMidnight, dayNumber, addDays, formatMonth, firstStart, entryFor, statusOf, isRevealed, appearances, formatShort } from './core.mjs';
+import { parseISO, toISO, sameDay, siteToday, localToday, msUntilZonedMidnight, dayNumber, addDays, formatMonth, firstStart, entryFor, statusOf, isRevealed, appearances, formatShort } from './core.mjs';
 import { esc, page, pageTitle, parseRoute, routePath, indexEntries } from './render.mjs';
 import { THEMES } from './taxonomy.mjs';
 import { readEntry, drawCard, entryText, cardFileName } from './card.mjs';
@@ -98,6 +98,21 @@ function tick() {
   const ms = msUntilZonedMidnight();
   const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
   document.querySelectorAll('[data-countdown]').forEach((el) => { el.textContent = h > 0 ? `${h}h ${m}m` : `${Math.max(1, m)}m`; });
+  yourDay();
+}
+
+// The visitor's own date, shown only when it differs from the Drift's (Eastern) date,
+// so someone in Tokyo or Los Angeles near midnight isn't left wondering. It never
+// changes which omen and experiment are shown.
+function yourDay() {
+  const el = document.querySelector('[data-yourday]');
+  if (!el) return;
+  const mine = localToday(), drift = siteToday();
+  const diff = dayNumber(mine) - dayNumber(drift);
+  if (!diff) { el.hidden = true; el.textContent = ''; return; }
+  const when = new Date(mine.y, mine.m - 1, mine.d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  el.textContent = `where you are, it’s ${diff > 0 ? 'already' : 'still'} ${when}`;
+  el.hidden = false;
 }
 
 function enhance(route) {

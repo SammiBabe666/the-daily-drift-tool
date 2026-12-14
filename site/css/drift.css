@@ -74,6 +74,8 @@ p { text-wrap: pretty; }
 .dateline { text-align: center; margin-bottom: 2.4rem; }
 .dateline p:first-child { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem .9rem; }
 .dateline .mono { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; }
+.yourday { margin-top: .3rem; font-size: .7rem !important; letter-spacing: .12em !important; text-transform: lowercase !important; color: var(--lavender); }
+.yourday[hidden] { display: none; }
 .next { margin-top: .5rem; font-size: .7rem !important; letter-spacing: .12em !important; text-transform: lowercase !important; }
 .pair { display: grid; gap: 1.5rem; }
 .kicker { text-align: center; margin: 0 0 1rem; font-size: .76rem; letter-spacing: .24em; text-transform: uppercase; color: var(--lavender); }

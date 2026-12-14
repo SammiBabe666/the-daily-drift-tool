@@ -68,6 +68,7 @@ Discovery: …
 - `siteToday()` in `site/js/core.mjs` is the only place "today" is worked out. The build, the browser and the tests all call it; nothing else reads the clock to choose a day. (The noladrift.com home page shows no Daily Drift date of its own; it links here.)
 - Each collection has a start date (both `2026-12-05`). Day *n* after the start shows entry *n mod 999*, so each collection shows all 999 entries once before any repeats, then begins again in the same order. The two collections turn independently and could be given different start dates or lengths.
 - Past days stay open in the archive. Future days are sealed: their pages say "not yet", and the build only makes pages for entries that have already appeared.
+- **The visitor's own date.** When a visitor's calendar date differs from the Drift's Eastern date (late evening in Los Angeles, morning in Tokyo), a small line under the countdown says so: *where you are, it's already Tuesday, December 15* (or *still*). It is only a note: it never changes which omen and experiment are shown. It is hidden when the dates match and without JavaScript (`yourDay()` in `site/js/app.mjs`).
 - Nothing about the shared day is ever stored in the browser. Kept pages, tries, notes and the visitor's own tarot readings are stored; the day for the omen and experiment is always worked out fresh from the clock.
 - **The one exception is the Daily Tarot**, which is personal, not shared: it turns at the visitor's own midnight, in their own time zone (see below).
 
