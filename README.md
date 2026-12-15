@@ -172,3 +172,7 @@ Pushing to `main` builds, checks and publishes to GitHub Pages. An hourly schedu
 Every page must include the Nola Drift Google Tag Manager container `GTM-NVW5WT8J`, the same one used on noladrift.com and the FX Mic Hub. No new page is published without it. It is installed once, in `src/build.mjs` (`GTM_HEAD` in `<head>`, `GTM_BODY` right after `<body>`), and every page comes from `html()`, so new pages inherit it. `npm test` fails if any built page is missing it, has it twice, or carries another tag. Never add a second copy, another container or a direct Google Analytics tag.
 
 **Consent.** The page template also adds the Nola Drift consent defaults before GTM (Google Consent Mode v2: denied in the EU/EEA, UK and Switzerland until the visitor chooses, granted elsewhere) and loads the privacy-choices banner, `site/js/consent.js`. That file is a copy of noladrift.com's `public/js/consent.js`, so keep them identical. The choice is shared across every `.noladrift.com` site.
+
+## Compliance
+
+Self-audited for intellectual property, licensing and trademark issues on 14 December 2026: see [COMPLIANCE_AUDIT.md](COMPLIANCE_AUDIT.md).
